@@ -125,11 +125,7 @@ namespace AeroForge
 
         private static Material MakeMaterial(Color color)
         {
-            Shader shader = Shader.Find("Universal Render Pipeline/Lit");
-            if (shader == null) shader = Shader.Find("Standard");
-            Material material = new Material(shader);
-            material.color = color;
-            return material;
+            return AeroForgeMaterials.Create(color);
         }
 
         private void BeginGame()
@@ -169,7 +165,7 @@ namespace AeroForge
             ground.name = "Creative Ground";
             ground.transform.position = new Vector3(0f, -0.1f, 0f);
             ground.transform.localScale = new Vector3(12f, 1f, 12f);
-            ground.GetComponent<Renderer>().material.color = new Color(0.19f, 0.23f, 0.28f);
+            ground.GetComponent<Renderer>().sharedMaterial = AeroForgeMaterials.Create(new Color(0.19f, 0.23f, 0.28f));
 
             Material gridMaterial = MakeMaterial(new Color(0.31f, 0.37f, 0.43f));
             for (int i = -10; i <= 10; i++)
@@ -205,13 +201,13 @@ namespace AeroForge
             ground.name = "Test Range Ground";
             ground.transform.position = new Vector3(0f, -0.55f, 18f);
             ground.transform.localScale = new Vector3(24f, 1f, 38f);
-            ground.GetComponent<Renderer>().material.color = new Color(0.24f, 0.34f, 0.27f);
+            ground.GetComponent<Renderer>().sharedMaterial = AeroForgeMaterials.Create(new Color(0.24f, 0.34f, 0.27f));
 
             GameObject runway = GameObject.CreatePrimitive(PrimitiveType.Cube);
             runway.name = "Runway";
             runway.transform.position = new Vector3(0f, -0.39f, 18f);
             runway.transform.localScale = new Vector3(11f, 0.08f, 75f);
-            runway.GetComponent<Renderer>().material.color = new Color(0.19f, 0.2f, 0.22f);
+            runway.GetComponent<Renderer>().sharedMaterial = AeroForgeMaterials.Create(new Color(0.19f, 0.2f, 0.22f));
 
             for (int i = 0; i < 10; i++)
             {
@@ -219,7 +215,7 @@ namespace AeroForge
                 mark.name = "Runway Marking";
                 mark.transform.position = new Vector3(0f, -0.33f, -14f + i * 7f);
                 mark.transform.localScale = new Vector3(0.18f, 0.025f, 3.2f);
-                mark.GetComponent<Renderer>().material.color = Color.white;
+                mark.GetComponent<Renderer>().sharedMaterial = AeroForgeMaterials.Create(Color.white);
                 Destroy(mark.GetComponent<Collider>());
             }
 
