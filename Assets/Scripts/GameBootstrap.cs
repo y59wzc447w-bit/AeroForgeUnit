@@ -417,6 +417,17 @@ namespace AeroForge
             GUILayout.BeginArea(new Rect(panel.x + inset, panel.y + 20f,
                 panel.width - inset * 2f, panel.height - 40f));
 
+            // Keep the back control at the top so it remains visible with long lobby lists.
+            GUILayout.BeginHorizontal();
+            if (GUILayout.Button("← НАЗАД", menuExitButtonStyle, GUILayout.Width(136f)))
+            {
+                showMultiplayerMenu = false;
+                multiplayerStatus = "Список комнат закрыт";
+            }
+            GUILayout.FlexibleSpace();
+            GUILayout.EndHorizontal();
+            GUILayout.Space(6f);
+
             GUILayout.Label("ПУБЛИЧНЫЕ КОМНАТЫ", menuTitleStyle, GUILayout.Height(58f));
             GUILayout.Label("Игроки со всего мира могут найти твоё лобби", menuSubtitleStyle,
                 GUILayout.Height(26f));
@@ -488,11 +499,6 @@ namespace AeroForge
             GUILayout.FlexibleSpace();
             GUILayout.Label("Комнаты видны пользователям той же сборки и Unity Cloud Project.",
                 hintStyle, GUILayout.MinHeight(28f));
-            if (GUILayout.Button("НАЗАД", menuExitButtonStyle))
-            {
-                showMultiplayerMenu = false;
-                multiplayerStatus = "Список комнат закрыт";
-            }
             GUILayout.EndArea();
         }
 
