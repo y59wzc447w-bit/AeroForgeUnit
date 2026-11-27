@@ -9,8 +9,10 @@ namespace AeroForge
         private Transform menuPreview;
         private bool gameStarted;
         private bool showMultiplayerMenu;
-        private string multiplayerAddress = "127.0.0.1";
-        private string multiplayerStatus = "Создай комнату или введи IP хоста";
+        private string multiplayerLobbyName = "AeroForge Room";
+        private string multiplayerStatus = "Загружаю список открытых комнат...";
+        private Vector2 multiplayerLobbyScroll;
+        private float nextLobbyRefreshTime;
 
         private GUIStyle titleStyle;
         private GUIStyle labelStyle;
@@ -47,6 +49,14 @@ namespace AeroForge
         {
             if (!gameStarted && menuPreview != null)
                 menuPreview.Rotate(Vector3.up, 10f * Time.deltaTime, Space.World);
+
+            if (!gameStarted && showMultiplayerMenu && Time.unscaledTime >= nextLobbyRefreshTime)
+            {
+                nextLobbyRefreshTime = Time.unscaledTime + 15f;
+                NetworkSession session = NetworkSession.Instance;
+                if (session != null && session.ServicesReady && !session.IsBusy)
+                    session.RefreshPublicLobbiesAsync();
+            }
         }
 
         private void SetupMainMenu()
@@ -370,7 +380,7 @@ namespace AeroForge
 
             GUILayout.Space(10f);
             if (GUILayout.Button("СЕТЕВАЯ ИГРА", menuButtonStyle))
-                showMultiplayerMenu = true;
+                OpenMultiplayerMenu();
 
             GUILayout.Space(10f);
             if (GUILayout.Button("ВЫХОД", menuExitButtonStyle))
@@ -383,60 +393,105 @@ namespace AeroForge
         }
 
 
+        private void OpenMultiplayerMenu()
+        {
+            showMultiplayerMenu = true;
+            NetworkSession session = NetworkSession.Create(this);
+            nextLobbyRefreshTime = Time.unscaledTime + 15f;
+            session.InitializeLobbyBrowser(this);
+        }
+
         private void DrawMultiplayerMenu()
         {
             EnsureStyles();
+            NetworkSession session = NetworkSession.Create(this);
             GUI.DrawTexture(new Rect(0f, 0f, Screen.width, Screen.height), overlayTexture);
 
-            float panelWidth = Mathf.Min(560f, Screen.width - 32f);
-            float panelHeight = Mathf.Min(560f, Screen.height - 32f);
+            float panelWidth = Mathf.Min(700f, Screen.width - 32f);
+            float panelHeight = Mathf.Min(650f, Screen.height - 32f);
             Rect panel = new Rect((Screen.width - panelWidth) * 0.5f,
                 (Screen.height - panelHeight) * 0.5f, panelWidth, panelHeight);
             GUI.Box(panel, GUIContent.none, menuPanelStyle);
 
-            float inset = Mathf.Min(42f, panelWidth * 0.08f);
-            GUILayout.BeginArea(new Rect(panel.x + inset, panel.y + 24f,
-                panel.width - inset * 2f, panel.height - 48f));
-            GUILayout.Space(18f);
-            GUILayout.Label("СЕТЕВАЯ ИГРА", menuTitleStyle, GUILayout.Height(58f));
-            GUILayout.Label("СОЗДАЙ КОМНАТУ ИЛИ ПРИСОЕДИНИСЬ", menuSubtitleStyle,
-                GUILayout.Height(28f));
-            GUILayout.Space(18f);
-            GUILayout.Label("Хост создаёт комнату и сообщает свой IP другим игрокам.",
-                menuBodyStyle, GUILayout.Height(48f));
+            float inset = Mathf.Min(38f, panelWidth * 0.07f);
+            GUILayout.BeginArea(new Rect(panel.x + inset, panel.y + 20f,
+                panel.width - inset * 2f, panel.height - 40f));
 
-            if (GUILayout.Button("СОЗДАТЬ КОМНАТУ", menuButtonStyle))
+            GUILayout.Label("ПУБЛИЧНЫЕ КОМНАТЫ", menuTitleStyle, GUILayout.Height(58f));
+            GUILayout.Label("Игроки со всего мира могут найти твоё лобби", menuSubtitleStyle,
+                GUILayout.Height(26f));
+            GUILayout.Space(10f);
+
+            GUILayout.Label(session.Status, menuBodyStyle, GUILayout.MinHeight(38f));
+
+            if (session.CurrentLobby != null && session.IsOnline)
             {
-                NetworkSession session = NetworkSession.Create(this);
-                if (!session.StartHost(this))
-                    multiplayerStatus = session.Status;
+                GUILayout.Label("ТЫ В КОМНАТЕ: " + session.CurrentLobby.Name, menuSubtitleStyle);
+                GUILayout.Label("Код приглашения: " + session.CurrentLobby.LobbyCode, menuBodyStyle);
+                GUILayout.Label("Подключённых игроков: " + session.PlayerCount + " / " +
+                    session.CurrentLobby.MaxPlayers, hintStyle);
+                if (GUILayout.Button("ОТКЛЮЧИТЬСЯ И ЗАКРЫТЬ КОМНАТУ", menuExitButtonStyle))
+                    session.Disconnect();
+            }
+            else
+            {
+                GUILayout.Label("СОЗДАТЬ ОТКРЫТУЮ КОМНАТУ", menuSubtitleStyle);
+                multiplayerLobbyName = GUILayout.TextField(multiplayerLobbyName,
+                    GUILayout.Height(34f));
+
+                GUILayout.BeginHorizontal();
+                GUI.enabled = !session.IsBusy;
+                if (GUILayout.Button("СОЗДАТЬ ЛОББИ", menuButtonStyle))
+                    session.CreatePublicLobbyAsync(multiplayerLobbyName, this);
+
+                if (GUILayout.Button("ОБНОВИТЬ СПИСОК", menuExitButtonStyle))
+                    session.RefreshPublicLobbiesAsync();
+                GUI.enabled = true;
+                GUILayout.EndHorizontal();
+
+                GUILayout.Space(10f);
+                GUILayout.Label("НАЙДЕННЫЕ КОМНАТЫ", menuSubtitleStyle);
+                GUILayout.BeginVertical(menuPanelStyle);
+                multiplayerLobbyScroll = GUILayout.BeginScrollView(
+                    multiplayerLobbyScroll, GUILayout.Height(260f));
+
+                if (session.PublicLobbies.Count == 0)
+                {
+                    GUILayout.Label("Пока нет открытых комнат. Нажми «Обновить список» или создай свою.",
+                        menuBodyStyle, GUILayout.MinHeight(56f));
+                }
                 else
-                    multiplayerStatus = session.Status;
+                {
+                    foreach (var lobby in session.PublicLobbies)
+                    {
+                        GUILayout.BeginHorizontal();
+                        GUILayout.BeginVertical();
+                        GUILayout.Label(lobby.Name, selectedStyle);
+                        int currentPlayers = lobby.MaxPlayers - lobby.AvailableSlots;
+                        GUILayout.Label("Игроков: " + currentPlayers + " / " +
+                            lobby.MaxPlayers + "   •   " + lobby.LobbyCode, smallStyle);
+                        GUILayout.EndVertical();
+
+                        GUI.enabled = !session.IsBusy;
+                        if (GUILayout.Button("ВОЙТИ", menuButtonStyle, GUILayout.Width(118f)))
+                            session.JoinPublicLobbyAsync(lobby.Id, this);
+                        GUI.enabled = true;
+                        GUILayout.EndHorizontal();
+                        GUILayout.Space(6f);
+                    }
+                }
+
+                GUILayout.EndScrollView();
+                GUILayout.EndVertical();
             }
 
-            GUILayout.Space(14f);
-            GUILayout.Label("IP-АДРЕС ХОСТА", menuSubtitleStyle, GUILayout.Height(22f));
-            multiplayerAddress = GUILayout.TextField(multiplayerAddress, GUILayout.Height(34f));
-            GUILayout.Space(8f);
-            if (GUILayout.Button("ПОДКЛЮЧИТЬСЯ", menuButtonStyle))
-            {
-                NetworkSession session = NetworkSession.Create(this);
-                if (!session.StartClient(multiplayerAddress, this))
-                    multiplayerStatus = session.Status;
-                else
-                    multiplayerStatus = session.Status;
-            }
-
-            GUILayout.Space(12f);
-            GUILayout.Label(multiplayerStatus, menuBodyStyle, GUILayout.MinHeight(44f));
-            GUILayout.Space(8f);
-            GUILayout.Label("Порт UDP: 7777. В одной сети используй локальный IP хоста.\nДля игры через интернет хосту может понадобиться проброс UDP-порта 7777 на роутере и разрешение в брандмауэре.",
-                hintStyle, GUILayout.MinHeight(58f));
             GUILayout.FlexibleSpace();
+            GUILayout.Label("Комнаты видны пользователям той же сборки и Unity Cloud Project.",
+                hintStyle, GUILayout.MinHeight(28f));
             if (GUILayout.Button("НАЗАД", menuExitButtonStyle))
             {
                 showMultiplayerMenu = false;
-                multiplayerStatus = "Создай комнату или введи IP хоста";
+                multiplayerStatus = "Список комнат закрыт";
             }
             GUILayout.EndArea();
         }
