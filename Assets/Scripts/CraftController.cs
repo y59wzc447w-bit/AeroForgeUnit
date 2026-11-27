@@ -68,6 +68,87 @@ namespace AeroForge
             reducePower = Input.GetKey(KeyCode.LeftControl);
         }
 
+
+        private void OnCollisionEnter(Collision collision)
+        {
+            if (!flightEnabled || collision.contactCount == 0) return;
+
+            float impactSpeed = collision.relativeVelocity.magnitude;
+            if (impactSpeed < 4f) return;
+
+            float damage = Mathf.Pow(impactSpeed - 4f, 2f) * 1.65f
+                         + collision.impulse.magnitude * 0.045f;
+            if (damage < 8f) return;
+
+            ContactPoint hit = collision.GetContact(0);
+            CraftPart struckPart = null;
+
+            for (int i = 0; i < collision.contactCount; i++)
+            {
+                Collider ownCollider = collision.GetContact(i).thisCollider;
+                if (ownCollider == null) continue;
+                struckPart = ownCollider.GetComponentInParent<CraftPart>();
+                if (struckPart != null) break;
+            }
+
+            if (struckPart == null)
+            {
+                float nearestDistance = float.MaxValue;
+                CraftPart[] parts = GetComponentsInChildren<CraftPart>();
+                foreach (CraftPart part in parts)
+                {
+                    if (part.IsDetached) continue;
+                    float distance = Vector3.Distance(part.transform.position, hit.point);
+                    if (distance < nearestDistance)
+                    {
+                        nearestDistance = distance;
+                        struckPart = part;
+                    }
+                }
+            }
+
+            if (struckPart == null || struckPart.IsDetached) return;
+
+            float remaining = struckPart.ApplyDamage(damage);
+            Renderer renderer = struckPart.GetComponent<Renderer>();
+            if (renderer != null)
+            {
+                Color original = renderer.material.color;
+                float health = struckPart.MaxIntegrity <= 0f
+                    ? 0f : remaining / struckPart.MaxIntegrity;
+                renderer.material.color = Color.Lerp(new Color(0.18f, 0.10f, 0.08f), original, health);
+            }
+
+            if (remaining <= 0f)
+                DetachDamagedPart(struckPart, hit.point, collision.impulse);
+        }
+
+        private void DetachDamagedPart(CraftPart part, Vector3 hitPoint, Vector3 impactImpulse)
+        {
+            if (part == null || part.IsDetached) return;
+            part.MarkDetached();
+
+            Transform partTransform = part.transform;
+            partTransform.SetParent(null, true);
+
+            if (part.GetComponent<Collider>() == null)
+                part.gameObject.AddComponent<BoxCollider>();
+
+            Rigidbody debrisBody = part.gameObject.AddComponent<Rigidbody>();
+            debrisBody.mass = Mathf.Clamp(part.PartMass, 0.12f, 18f);
+            debrisBody.useGravity = true;
+            debrisBody.interpolation = RigidbodyInterpolation.Interpolate;
+            debrisBody.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
+            debrisBody.velocity = body.GetPointVelocity(hitPoint);
+
+            BreakableProp breakable = part.GetComponent<BreakableProp>();
+            if (breakable == null) breakable = part.gameObject.AddComponent<BreakableProp>();
+            breakable.ActivatePhysics();
+
+            debrisBody.AddForce(impactImpulse * 0.28f, ForceMode.Impulse);
+            debrisBody.AddTorque(Random.insideUnitSphere * 2.5f, ForceMode.Impulse);
+        }
+
         private void FixedUpdate()
         {
             if (!flightEnabled) return;

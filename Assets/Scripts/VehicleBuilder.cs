@@ -185,13 +185,13 @@ namespace AeroForge
             part.transform.localPosition = localPosition;
             part.transform.localScale = localScale;
             part.GetComponent<Renderer>().sharedMaterial = MaterialFor(kind);
-            Destroy(part.GetComponent<Collider>());
-
             CraftPart module = part.AddComponent<CraftPart>();
             module.Kind = kind;
             module.Strength = strength;
             module.SurfaceArea = area;
             module.PartMass = mass;
+            module.MaxIntegrity = Mathf.Clamp(70f + mass * 24f, 75f, 155f);
+            module.Integrity = module.MaxIntegrity;
             partObjects.Add(part);
 
             if (kind == PartKind.Rotor)

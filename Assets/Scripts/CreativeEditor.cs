@@ -48,6 +48,8 @@ namespace AeroForge
         private float orbitDistance = 19f;
         private float orbitYaw = -35f;
         private float orbitPitch = 27f;
+        private bool physicsEnabled;
+        private const float LinkDistance = 2.15f;
         private bool draggingObject;
         private Vector3 dragOffset;
         private string statusMessage = "Выбери форму слева, чтобы начать";
@@ -66,6 +68,14 @@ namespace AeroForge
         private void Update()
         {
             if (editorCamera == null) return;
+            for (int i = objects.Count - 1; i >= 0; i--)
+            {
+                if (objects[i] == null)
+                {
+                    if (objects[i] != null) primitiveTypes.Remove(objects[i]);
+                    objects.RemoveAt(i);
+                }
+            }
             HandleMouseSelectionAndDrag();
             HandleCameraControls();
             HandleTransformShortcuts();
@@ -211,7 +221,7 @@ namespace AeroForge
         {
             GameObject item = GameObject.CreatePrimitive(primitive);
             item.name = primitive.ToString() + " " + (objects.Count + 1);
-            item.transform.position = GetPlacementPosition();
+            item.transform.position = GetPlacementPosition() + new Vector3((objects.Count % 4) * 1.35f, 0f, (objects.Count / 4) * 1.35f);
 
             if (primitive == PrimitiveType.Plane)
                 item.transform.localScale = new Vector3(0.12f, 1f, 0.12f);
@@ -224,6 +234,12 @@ namespace AeroForge
             if (renderer != null) renderer.material = CreateMaterial(palette[0]);
             objects.Add(item);
             primitiveTypes[item] = primitive;
+            BreakableProp breakable = item.AddComponent<BreakableProp>();
+            if (physicsEnabled)
+            {
+                breakable.ActivatePhysics();
+                ConnectNearbyObject(item);
+            }
             Select(item);
             statusMessage = item.name + " добавлен";
         }
@@ -252,6 +268,14 @@ namespace AeroForge
             clone.transform.position += new Vector3(1.2f, 0f, 1.2f);
             objects.Add(clone);
             primitiveTypes[clone] = primitiveTypes.ContainsKey(selected) ? primitiveTypes[selected] : PrimitiveType.Cube;
+            foreach (FixedJoint joint in clone.GetComponents<FixedJoint>()) Destroy(joint);
+            BreakableProp cloneBreakable = clone.GetComponent<BreakableProp>();
+            if (cloneBreakable == null) cloneBreakable = clone.AddComponent<BreakableProp>();
+            if (physicsEnabled)
+            {
+                cloneBreakable.ActivatePhysics();
+                ConnectNearbyObject(clone);
+            }
             Select(clone);
             statusMessage = "Объект продублирован";
         }
@@ -274,7 +298,96 @@ namespace AeroForge
             objects.Clear();
             primitiveTypes.Clear();
             selected = null;
+            physicsEnabled = false;
             statusMessage = "Сцена очищена";
+        }
+
+        private void TogglePhysics()
+        {
+            physicsEnabled = !physicsEnabled;
+            if (physicsEnabled)
+            {
+                foreach (GameObject item in objects)
+                {
+                    if (item == null) continue;
+                    BreakableProp breakable = item.GetComponent<BreakableProp>();
+                    if (breakable == null) breakable = item.AddComponent<BreakableProp>();
+                    breakable.ActivatePhysics();
+                }
+                ConnectNearbyObjects();
+                statusMessage = "Физика включена: детали могут сталкиваться и разрушаться";
+            }
+            else
+            {
+                foreach (GameObject item in objects)
+                {
+                    if (item == null) continue;
+                    BreakableProp breakable = item.GetComponent<BreakableProp>();
+                    if (breakable != null) breakable.DeactivatePhysics();
+                }
+                statusMessage = "Физика остановлена";
+            }
+        }
+
+        private void ConnectNearbyObjects()
+        {
+            int[] linkCounts = new int[objects.Count];
+            for (int i = 0; i < objects.Count; i++)
+            {
+                GameObject a = objects[i];
+                if (a == null) continue;
+                for (int j = i + 1; j < objects.Count; j++)
+                {
+                    GameObject b = objects[j];
+                    if (b == null) continue;
+                    if (Vector3.Distance(a.transform.position, b.transform.position) > LinkDistance)
+                        continue;
+                    if (linkCounts[i] >= 3 || linkCounts[j] >= 3) continue;
+
+                    Rigidbody bodyA = a.GetComponent<Rigidbody>();
+                    Rigidbody bodyB = b.GetComponent<Rigidbody>();
+                    if (bodyA == null || bodyB == null) continue;
+                    if (HasLink(bodyA, bodyB) || HasLink(bodyB, bodyA)) continue;
+
+                    FixedJoint joint = a.AddComponent<FixedJoint>();
+                    joint.connectedBody = bodyB;
+                    joint.breakForce = 520f;
+                    joint.breakTorque = 380f;
+                    joint.enableCollision = false;
+                    linkCounts[i]++;
+                    linkCounts[j]++;
+                }
+            }
+        }
+
+        private void ConnectNearbyObject(GameObject item)
+        {
+            Rigidbody ownBody = item.GetComponent<Rigidbody>();
+            if (ownBody == null) return;
+
+            foreach (GameObject other in objects)
+            {
+                if (other == null || other == item) continue;
+                if (Vector3.Distance(item.transform.position, other.transform.position) > LinkDistance)
+                    continue;
+                Rigidbody otherBody = other.GetComponent<Rigidbody>();
+                if (otherBody == null || HasLink(ownBody, otherBody) || HasLink(otherBody, ownBody))
+                    continue;
+
+                FixedJoint joint = item.AddComponent<FixedJoint>();
+                joint.connectedBody = otherBody;
+                joint.breakForce = 520f;
+                joint.breakTorque = 380f;
+                joint.enableCollision = false;
+                break;
+            }
+        }
+
+        private static bool HasLink(Rigidbody host, Rigidbody connected)
+        {
+            foreach (FixedJoint joint in host.GetComponents<FixedJoint>())
+                if (joint != null && joint.connectedBody == connected) return true;
+            return false;
         }
 
         private void SaveScene()
@@ -398,6 +511,9 @@ namespace AeroForge
 
             GUILayout.Label("ВЫБРАННЫЙ ОБЪЕКТ", smallStyle);
             GUILayout.Label(selected.name, selectedStyle);
+            BreakableProp selectedBreakable = selected.GetComponent<BreakableProp>();
+            if (selectedBreakable != null && physicsEnabled)
+                GUILayout.Label("Прочность: " + selectedBreakable.Integrity.ToString("0") + "%", smallStyle);
             GUILayout.Space(4f);
             GUILayout.Label("Название", smallStyle);
             selected.name = GUILayout.TextField(selected.name);
@@ -475,6 +591,11 @@ namespace AeroForge
             DrawInspector();
 
             GUILayout.Space(10f);
+            GUILayout.Label("ФИЗИКА РАЗРУШЕНИЙ", smallStyle);
+            if (GUILayout.Button(physicsEnabled ? "ОСТАНОВИТЬ ФИЗИКУ" : "▶ ВКЛЮЧИТЬ ФИЗИКУ И РАЗРУШЕНИЯ", buttonStyle))
+                TogglePhysics();
+
+            GUILayout.Space(8f);
             GUILayout.Label("СЦЕНА", smallStyle);
             GUILayout.Label("Объектов: " + objects.Count, smallStyle);
             GUILayout.BeginHorizontal();
