@@ -69,11 +69,7 @@ namespace AeroForge
             VisualRenderer = VisualObject.GetComponent<Renderer>();
             if (VisualRenderer != null)
             {
-                Shader shader = Shader.Find("Universal Render Pipeline/Lit");
-                if (shader == null) shader = Shader.Find("Standard");
-                Material material = new Material(shader);
-                material.color = Tint.Value;
-                VisualRenderer.sharedMaterial = material;
+                VisualRenderer.sharedMaterial = AeroForgeMaterials.Create(Tint.Value);
             }
 
             Collider childCollider = VisualObject.GetComponent<Collider>();
