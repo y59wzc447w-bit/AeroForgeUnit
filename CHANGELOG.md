@@ -1,5 +1,11 @@
 # AeroForge changelog
 
+## v0.3.2 — 2026-11-27
+
+- Added an F8 Admin Abuse panel for chaotic sandbox actions: area explosions, meteor strikes, low gravity, launching players and props, turbo movement, and giant pilot visuals.
+- Admin tools are available offline and restricted to the multiplayer host; the server validates admin RPC requests before broadcasting effects to all clients.
+- Updated public lobby game-version metadata to 0.3.2.
+
 ## v0.3.1 — 2026-11-27
 
 - Fixed the Windows build compile error in the Performance graphics preset: use the Unity 2022.3 enum value `ShadowQuality.HardOnly` instead of the unavailable `ShadowQuality.Hard`.

@@ -15,6 +15,8 @@ namespace AeroForge
         private Vector2 multiplayerLobbyScroll;
         private float nextLobbyRefreshTime;
 
+        public bool IsGameStarted => gameStarted;
+
         private GUIStyle titleStyle;
         private GUIStyle labelStyle;
         private GUIStyle hintStyle;
@@ -43,6 +45,8 @@ namespace AeroForge
 
         private void Start()
         {
+            AdminAbusePanel adminPanel = gameObject.AddComponent<AdminAbusePanel>();
+            adminPanel.Initialize(this);
             SetupMainMenu();
         }
 

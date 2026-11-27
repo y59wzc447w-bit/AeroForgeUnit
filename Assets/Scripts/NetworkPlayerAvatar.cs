@@ -26,6 +26,8 @@ namespace AeroForge
 
         private GameObject visualRoot;
         private GUIStyle labelStyle;
+        private float adminSpeedMultiplier = 1f;
+        private bool adminGiantMode;
 
         public override void OnNetworkSpawn()
         {
@@ -48,7 +50,8 @@ namespace AeroForge
         {
             if (!IsSpawned || !IsOwner) return;
 
-            float speed = Input.GetKey(KeyCode.LeftShift) ? fastMoveSpeed : moveSpeed;
+            float speed = (Input.GetKey(KeyCode.LeftShift) ? fastMoveSpeed : moveSpeed)
+                * adminSpeedMultiplier;
             Vector3 direction = Vector3.zero;
             if (Input.GetKey(KeyCode.J)) direction.x -= 1f;
             if (Input.GetKey(KeyCode.L)) direction.x += 1f;
@@ -134,6 +137,52 @@ namespace AeroForge
             NetworkObject networkObject = instance.GetComponent<NetworkObject>();
             networkObject.DontDestroyWithOwner = true;
             networkObject.SpawnWithOwnership(OwnerClientId);
+        }
+
+
+        [ServerRpc]
+        public void RequestAdminCommandServerRpc(int command, Vector3 origin,
+            ServerRpcParams rpcParams = default)
+        {
+            // Only the server host may use admin powers. This check is enforced on the server,
+            // so hiding the panel from clients is not the security boundary.
+            if (!IsServer || NetworkManager == null ||
+                rpcParams.Receive.SenderClientId != Unity.Netcode.NetworkManager.ServerClientId)
+                return;
+
+            if (command < 0 || command > 6) return;
+            BroadcastAdminCommandClientRpc(command, origin);
+        }
+
+        [ClientRpc]
+        private void BroadcastAdminCommandClientRpc(int command, Vector3 origin)
+        {
+            AdminAbusePanel.ApplyCommandLocally(command, origin);
+        }
+
+        public void SetAdminSpeedMultiplier(float multiplier)
+        {
+            adminSpeedMultiplier = Mathf.Clamp(multiplier, 1f, 5f);
+        }
+
+        public void SetAdminGiantMode(bool enabled)
+        {
+            adminGiantMode = enabled;
+            if (visualRoot != null)
+                visualRoot.transform.localScale = enabled ? Vector3.one * 1.75f : Vector3.one;
+        }
+
+        public void LaunchByAdmin()
+        {
+            if (!IsOwner) return;
+            transform.position += Vector3.up * 26f;
+            transform.Rotate(Vector3.up, Random.Range(-150f, 150f), Space.World);
+        }
+
+        public void ResetAdminEffects()
+        {
+            adminSpeedMultiplier = 1f;
+            SetAdminGiantMode(false);
         }
 
         private void OnGUI()
