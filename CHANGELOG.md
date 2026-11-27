@@ -1,5 +1,13 @@
 # AeroForge changelog
 
+## v0.3.4 — 2026-11-27
+
+- Added networked player ranks: room creator is automatically OWNER / ADMIN, and players promoted by the owner receive ADMIN.
+- Added owner-only player management to F8: assign or remove admin rank and grant limited aircraft items directly to a selected player.
+- Admin-ranked players can use Admin Abuse chaos commands; only the room owner can promote/demote players or distribute limited items.
+- Added overhead rank labels and server-authoritative role / item grant validation.
+- Bumped the multiplayer protocol to reject incompatible earlier builds and updated lobby metadata to 0.3.4.
+
 ## v0.3.3 — 2026-11-27
 
 - Added persistent Admin Abuse inventory items: Super Engine, Hyper Engine, Titan Wing and Super Rotor.

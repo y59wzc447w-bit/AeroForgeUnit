@@ -28,13 +28,30 @@ namespace AeroForge
         private GUIStyle labelStyle;
         private float adminSpeedMultiplier = 1f;
         private bool adminGiantMode;
+        private TextMesh playerRankLabel;
+        private NetworkVariable<bool> adminRole = new NetworkVariable<bool>(
+            false, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Server);
+
+        public ulong PlayerClientId => OwnerClientId;
+        public bool IsRoomOwner => IsSpawned && NetworkManager != null &&
+            OwnerClientId == Unity.Netcode.NetworkManager.ServerClientId;
+        public bool HasAdminRank => IsRoomOwner || (IsSpawned && adminRole.Value);
+        public string RankLabel => IsRoomOwner ? "ВЛАДЕЛЕЦ / АДМИН" :
+            (adminRole.Value ? "АДМИН" : "ИГРОК");
 
         public override void OnNetworkSpawn()
         {
+            // Only the server's own player object is the room owner.
+            if (IsServer && OwnerClientId == Unity.Netcode.NetworkManager.ServerClientId)
+                adminRole.Value = true;
+
+            adminRole.OnValueChanged += OnAdminRoleChanged;
+
             // Derive the same spawn position on every peer; the owner then drives the transform.
             transform.position = new Vector3((float)(OwnerClientId % 4) * 3.5f, 0.1f,
                 (float)(OwnerClientId / 4) * 3.5f);
             CreateVisual();
+            RefreshRankLabel();
 
             if (IsOwner)
                 Local = this;
@@ -42,6 +59,7 @@ namespace AeroForge
 
         public override void OnNetworkDespawn()
         {
+            adminRole.OnValueChanged -= OnAdminRoleChanged;
             if (Local == this) Local = null;
             if (visualRoot != null) Destroy(visualRoot);
         }
@@ -93,13 +111,28 @@ namespace AeroForge
             GameObject label = new GameObject("Player Label");
             label.transform.SetParent(visualRoot.transform, false);
             label.transform.localPosition = new Vector3(0f, 2.55f, 0f);
-            TextMesh text = label.AddComponent<TextMesh>();
-            text.text = IsOwner ? "YOU" : "PLAYER " + OwnerClientId;
-            text.fontSize = 48;
-            text.characterSize = 0.08f;
-            text.anchor = TextAnchor.MiddleCenter;
-            text.alignment = TextAlignment.Center;
-            text.color = Color.white;
+            playerRankLabel = label.AddComponent<TextMesh>();
+            playerRankLabel.fontSize = 48;
+            playerRankLabel.characterSize = 0.08f;
+            playerRankLabel.anchor = TextAnchor.MiddleCenter;
+            playerRankLabel.alignment = TextAlignment.Center;
+            RefreshRankLabel();
+        }
+
+        private void OnAdminRoleChanged(bool previousValue, bool newValue)
+        {
+            RefreshRankLabel();
+        }
+
+        private void RefreshRankLabel()
+        {
+            if (playerRankLabel == null) return;
+            playerRankLabel.text = IsRoomOwner
+                ? "OWNER / ADMIN"
+                : (adminRole.Value ? "ADMIN" : (IsOwner ? "YOU" : "PLAYER " + OwnerClientId));
+            playerRankLabel.color = IsRoomOwner
+                ? new Color(1f, 0.78f, 0.25f)
+                : (adminRole.Value ? new Color(0.35f, 0.9f, 1f) : Color.white);
         }
 
         private void AddShape(PrimitiveType type, string objectName, Vector3 position,
@@ -140,15 +173,87 @@ namespace AeroForge
         }
 
 
+
+        [ServerRpc]
+        public void RequestSetAdminRoleServerRpc(ulong targetClientId, bool makeAdmin,
+            ServerRpcParams rpcParams = default)
+        {
+            // Only the room owner can promote or demote other players.
+            if (!IsServer || NetworkManager == null ||
+                rpcParams.Receive.SenderClientId != Unity.Netcode.NetworkManager.ServerClientId)
+                return;
+
+            if (targetClientId == Unity.Netcode.NetworkManager.ServerClientId) return;
+            NetworkPlayerAvatar target = FindServerAvatar(targetClientId);
+            if (target == null || target.IsRoomOwner) return;
+            target.adminRole.Value = makeAdmin;
+        }
+
+        [ServerRpc]
+        public void RequestGrantAdminItemServerRpc(ulong targetClientId, int itemType, int amount,
+            ServerRpcParams rpcParams = default)
+        {
+            // Item grants are a room-owner privilege, not a regular admin command.
+            if (!IsServer || NetworkManager == null ||
+                rpcParams.Receive.SenderClientId != Unity.Netcode.NetworkManager.ServerClientId)
+                return;
+
+            if (itemType < 0 || itemType > 3 || amount < 1 || amount > 10) return;
+            NetworkPlayerAvatar target = FindServerAvatar(targetClientId);
+            if (target == null) return;
+
+            ClientRpcParams targetOnly = new ClientRpcParams
+            {
+                Send = new ClientRpcSendParams
+                {
+                    TargetClientIds = new ulong[] { targetClientId }
+                }
+            };
+            target.ReceiveAdminItemClientRpc(itemType, amount, targetOnly);
+        }
+
+        [ClientRpc]
+        private void ReceiveAdminItemClientRpc(int itemType, int amount,
+            ClientRpcParams rpcParams = default)
+        {
+            if (NetworkManager == null || OwnerClientId != NetworkManager.LocalClientId)
+                return;
+            if (itemType < 0 || itemType > 3 || amount < 1 || amount > 10) return;
+
+            AdminItemInventory inventory = AdminItemInventory.Instance;
+            if (inventory == null)
+            {
+                Debug.LogWarning("AeroForge: admin item inventory is not ready on the target client.");
+                return;
+            }
+
+            inventory.AddItem((AdminItemType)itemType, amount);
+        }
+
+        private static NetworkPlayerAvatar FindServerAvatar(ulong clientId)
+        {
+            NetworkPlayerAvatar[] avatars = FindObjectsOfType<NetworkPlayerAvatar>();
+            foreach (NetworkPlayerAvatar avatar in avatars)
+            {
+                if (avatar != null && avatar.IsSpawned && avatar.OwnerClientId == clientId)
+                    return avatar;
+            }
+            return null;
+        }
+
         [ServerRpc]
         public void RequestAdminCommandServerRpc(int command, Vector3 origin,
             ServerRpcParams rpcParams = default)
         {
-            // Only the server host may use admin powers. This check is enforced on the server,
-            // so hiding the panel from clients is not the security boundary.
-            if (!IsServer || NetworkManager == null ||
-                rpcParams.Receive.SenderClientId != Unity.Netcode.NetworkManager.ServerClientId)
-                return;
+            // Room owner and promoted admins may use chaos commands.
+            if (!IsServer || NetworkManager == null) return;
+
+            ulong senderId = rpcParams.Receive.SenderClientId;
+            if (senderId != Unity.Netcode.NetworkManager.ServerClientId)
+            {
+                NetworkPlayerAvatar sender = FindServerAvatar(senderId);
+                if (sender == null || !sender.adminRole.Value) return;
+            }
 
             if (command < 0 || command > 6) return;
             BroadcastAdminCommandClientRpc(command, origin);

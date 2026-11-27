@@ -61,7 +61,8 @@ namespace AeroForge
 
                 NetworkSession session = NetworkSession.Instance;
                 if (session != null && session.IsOnline)
-                    return session.Manager != null && session.Manager.IsHost;
+                    return NetworkPlayerAvatar.Local != null &&
+                        NetworkPlayerAvatar.Local.HasAdminRank;
 
                 return true;
             }
@@ -110,7 +111,7 @@ namespace AeroForge
                 isOpen = false;
             GUILayout.EndHorizontal();
 
-            GUILayout.Label("Только хост • F8 — открыть / закрыть", hintStyle);
+            GUILayout.Label(GetLocalRankText() + "  •  F8 — открыть / закрыть", hintStyle);
             GUILayout.Space(10f);
 
             GUILayout.BeginHorizontal();
@@ -142,22 +143,35 @@ namespace AeroForge
                 Execute(ResetCommand);
 
             GUILayout.Space(12f);
-            GUILayout.Label("ПРЕДМЕТЫ ДЛЯ САМОЛЁТОВ", headingStyle);
-            GUILayout.Label("Выдача в инвентарь конструктора:", hintStyle);
+            GUILayout.Label("ЛИМИТИРОВАННЫЕ ПРЕДМЕТЫ", headingStyle);
+            NetworkSession session = NetworkSession.Instance;
+            bool online = session != null && session.IsOnline;
+            bool roomOwner = !online || (session.Manager != null && session.Manager.IsHost);
 
-            GUILayout.BeginHorizontal();
-            if (GUILayout.Button("СУПЕРДВИГАТЕЛЬ +1", buttonStyle, GUILayout.Height(38f)))
-                GrantItem(AdminItemType.SuperEngine);
-            if (GUILayout.Button("ГИПЕРДВИГАТЕЛЬ +1", buttonStyle, GUILayout.Height(38f)))
-                GrantItem(AdminItemType.HyperEngine);
-            GUILayout.EndHorizontal();
-
-            GUILayout.BeginHorizontal();
-            if (GUILayout.Button("ТИТАН-КРЫЛО +1", buttonStyle, GUILayout.Height(38f)))
-                GrantItem(AdminItemType.TitanWing);
-            if (GUILayout.Button("СУПЕРРОТОР +1", buttonStyle, GUILayout.Height(38f)))
-                GrantItem(AdminItemType.SuperRotor);
-            GUILayout.EndHorizontal();
+            if (!online)
+            {
+                GUILayout.Label("Одиночная игра: предметы добавляются тебе.", hintStyle);
+                GUILayout.BeginHorizontal();
+                if (GUILayout.Button("СУПЕРДВИГАТЕЛЬ +1", buttonStyle, GUILayout.Height(38f)))
+                    GrantItem(AdminItemType.SuperEngine);
+                if (GUILayout.Button("ГИПЕРДВИГАТЕЛЬ +1", buttonStyle, GUILayout.Height(38f)))
+                    GrantItem(AdminItemType.HyperEngine);
+                GUILayout.EndHorizontal();
+                GUILayout.BeginHorizontal();
+                if (GUILayout.Button("ТИТАН-КРЫЛО +1", buttonStyle, GUILayout.Height(38f)))
+                    GrantItem(AdminItemType.TitanWing);
+                if (GUILayout.Button("СУПЕРРОТОР +1", buttonStyle, GUILayout.Height(38f)))
+                    GrantItem(AdminItemType.SuperRotor);
+                GUILayout.EndHorizontal();
+            }
+            else if (roomOwner)
+            {
+                DrawPlayerManagement();
+            }
+            else
+            {
+                GUILayout.Label("Выдавать предметы и ранги может только владелец комнаты.", hintStyle);
+            }
 
             GUILayout.Space(7f);
             GUILayout.Label(statusMessage, statusStyle);
@@ -165,6 +179,119 @@ namespace AeroForge
             GUILayout.EndArea();
         }
 
+
+
+        private ulong selectedPlayerClientId;
+        private bool hasSelectedPlayer;
+
+        private string GetLocalRankText()
+        {
+            NetworkSession session = NetworkSession.Instance;
+            if (session == null || !session.IsOnline) return "РАНГ: АДМИН (ОДИНОЧНАЯ ИГРА)";
+            NetworkPlayerAvatar local = NetworkPlayerAvatar.Local;
+            if (local == null) return "РАНГ: ПРОВЕРКА...";
+            return "РАНГ: " + (local.IsRoomOwner ? "ВЛАДЕЛЕЦ / АДМИН" :
+                (local.HasAdminRank ? "АДМИН" : "ИГРОК"));
+        }
+
+        private void DrawPlayerManagement()
+        {
+            GUILayout.Label("УПРАВЛЕНИЕ ИГРОКАМИ", headingStyle);
+            GUILayout.Label("Выбери игрока, чтобы выдать ему предмет или ранг.", hintStyle);
+
+            NetworkPlayerAvatar[] players = FindObjectsOfType<NetworkPlayerAvatar>();
+            NetworkPlayerAvatar selected = null;
+
+            foreach (NetworkPlayerAvatar player in players)
+            {
+                if (player == null || !player.IsSpawned) continue;
+
+                GUILayout.BeginHorizontal();
+                string rank = player.IsRoomOwner ? "ВЛАДЕЛЕЦ" :
+                    (player.HasAdminRank ? "АДМИН" : "ИГРОК");
+                GUILayout.Label("#" + player.PlayerClientId + "  " + rank,
+                    hintStyle, GUILayout.Width(178f));
+
+                if (!player.IsRoomOwner)
+                {
+                    if (GUILayout.Button(player.HasAdminRank ? "СНЯТЬ АДМИНА" : "ВЫДАТЬ АДМИНКУ",
+                        buttonStyle, GUILayout.Height(30f), GUILayout.Width(116f)))
+                        SetPlayerAdmin(player.PlayerClientId, !player.HasAdminRank);
+                }
+                else
+                {
+                    GUILayout.Label("ТЫ", hintStyle, GUILayout.Width(116f));
+                }
+                GUILayout.EndHorizontal();
+
+                GUILayout.BeginHorizontal();
+                GUILayout.FlexibleSpace();
+                if (GUILayout.Button(selectedPlayerClientId == player.PlayerClientId &&
+                    hasSelectedPlayer ? "ВЫБРАН" : "ВЫБРАТЬ",
+                    buttonStyle, GUILayout.Height(26f), GUILayout.Width(116f)))
+                {
+                    selectedPlayerClientId = player.PlayerClientId;
+                    hasSelectedPlayer = true;
+                }
+                GUILayout.EndHorizontal();
+
+                if (hasSelectedPlayer && selectedPlayerClientId == player.PlayerClientId)
+                    selected = player;
+            }
+
+            if (hasSelectedPlayer && selected == null)
+                hasSelectedPlayer = false;
+
+            if (selected != null)
+            {
+                GUILayout.Space(5f);
+                GUILayout.Label("ВЫДАЧА ДЛЯ ИГРОКА #" + selected.PlayerClientId, hintStyle);
+                GUILayout.BeginHorizontal();
+                if (GUILayout.Button("СУПЕРДВИГАТЕЛЬ +1", buttonStyle, GUILayout.Height(34f)))
+                    GrantItemToPlayer(selected.PlayerClientId, AdminItemType.SuperEngine);
+                if (GUILayout.Button("ГИПЕРДВИГАТЕЛЬ +1", buttonStyle, GUILayout.Height(34f)))
+                    GrantItemToPlayer(selected.PlayerClientId, AdminItemType.HyperEngine);
+                GUILayout.EndHorizontal();
+                GUILayout.BeginHorizontal();
+                if (GUILayout.Button("ТИТАН-КРЫЛО +1", buttonStyle, GUILayout.Height(34f)))
+                    GrantItemToPlayer(selected.PlayerClientId, AdminItemType.TitanWing);
+                if (GUILayout.Button("СУПЕРРОТОР +1", buttonStyle, GUILayout.Height(34f)))
+                    GrantItemToPlayer(selected.PlayerClientId, AdminItemType.SuperRotor);
+                GUILayout.EndHorizontal();
+            }
+        }
+
+        private void SetPlayerAdmin(ulong clientId, bool makeAdmin)
+        {
+            NetworkPlayerAvatar local = NetworkPlayerAvatar.Local;
+            NetworkSession session = NetworkSession.Instance;
+            if (local == null || session == null || session.Manager == null ||
+                !session.Manager.IsHost)
+            {
+                statusMessage = "Ранг может менять только владелец комнаты";
+                return;
+            }
+
+            local.RequestSetAdminRoleServerRpc(clientId, makeAdmin);
+            statusMessage = makeAdmin
+                ? "Назначение ранга АДМИН отправлено серверу"
+                : "Снятие ранга АДМИН отправлено серверу";
+        }
+
+        private void GrantItemToPlayer(ulong clientId, AdminItemType item)
+        {
+            NetworkPlayerAvatar local = NetworkPlayerAvatar.Local;
+            NetworkSession session = NetworkSession.Instance;
+            if (local == null || session == null || session.Manager == null ||
+                !session.Manager.IsHost)
+            {
+                statusMessage = "Предметы выдаёт только владелец комнаты";
+                return;
+            }
+
+            local.RequestGrantAdminItemServerRpc(clientId, (int)item, 1);
+            statusMessage = AdminItemInventory.DisplayName(item) + " отправлен игроку #" + clientId;
+        }
 
         private void GrantItem(AdminItemType item)
         {
