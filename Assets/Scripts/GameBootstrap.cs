@@ -473,10 +473,10 @@ namespace AeroForge
                     {
                         GUILayout.BeginHorizontal();
                         GUILayout.BeginVertical();
-                        GUILayout.Label(lobby.Name, selectedStyle);
+                        GUILayout.Label(lobby.Name, menuSubtitleStyle);
                         int currentPlayers = lobby.MaxPlayers - lobby.AvailableSlots;
                         GUILayout.Label("Игроков: " + currentPlayers + " / " +
-                            lobby.MaxPlayers + "   •   " + lobby.LobbyCode, smallStyle);
+                            lobby.MaxPlayers + "   •   " + lobby.LobbyCode, hintStyle);
                         GUILayout.EndVertical();
 
                         GUI.enabled = !session.IsBusy;
