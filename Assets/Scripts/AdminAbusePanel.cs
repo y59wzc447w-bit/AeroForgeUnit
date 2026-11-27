@@ -313,10 +313,10 @@ namespace AeroForge
 
             if (session != null && session.IsOnline)
             {
-                if (session.Manager == null || !session.Manager.IsHost ||
-                    NetworkPlayerAvatar.Local == null)
+                if (session.Manager == null || NetworkPlayerAvatar.Local == null ||
+                    !NetworkPlayerAvatar.Local.HasAdminRank)
                 {
-                    statusMessage = "Команда доступна только хосту";
+                    statusMessage = "Команда доступна только администраторам";
                     return;
                 }
 

@@ -1,5 +1,11 @@
 # AeroForge changelog
 
+## v0.3.5 — 2026-11-27
+
+- Fixed the F8 Admin Abuse permission gate so promoted ADMIN players can execute chaos commands; the server still validates their rank.
+- Kept rank promotion / demotion and limited-item distribution restricted to the room owner.
+- Updated public lobby game-version metadata to 0.3.5.
+
 ## v0.3.4 — 2026-11-27
 
 - Added networked player ranks: room creator is automatically OWNER / ADMIN, and players promoted by the owner receive ADMIN.
