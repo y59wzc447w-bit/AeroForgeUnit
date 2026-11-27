@@ -37,7 +37,8 @@ namespace AeroForge
             QualitySettings.anisotropicFiltering = AnisotropicFiltering.ForceEnable;
             QualitySettings.masterTextureLimit = 0;
             QualitySettings.pixelLightCount = preset == 0 ? 2 : (preset == 1 ? 4 : 8);
-            QualitySettings.shadows = preset == 0 ? ShadowQuality.Hard : ShadowQuality.All;
+            // Unity 2022.3 exposes HardOnly and All; there is no ShadowQuality.Hard enum member.
+            QualitySettings.shadows = preset == 0 ? ShadowQuality.HardOnly : ShadowQuality.All;
             QualitySettings.shadowResolution = preset == 0 ? ShadowResolution.Low : (preset == 1 ? ShadowResolution.High : ShadowResolution.VeryHigh);
             QualitySettings.shadowCascades = preset == 0 ? 2 : 4;
             QualitySettings.shadowDistance = preset == 0 ? 65f : (preset == 1 ? 145f : 260f);

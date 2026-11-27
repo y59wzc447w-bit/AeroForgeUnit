@@ -1,5 +1,10 @@
 # AeroForge changelog
 
+## v0.3.1 — 2026-11-27
+
+- Fixed the Windows build compile error in the Performance graphics preset: use the Unity 2022.3 enum value `ShadowQuality.HardOnly` instead of the unavailable `ShadowQuality.Hard`.
+- Updated public lobby game-version metadata to 0.3.1.
+
 ## v0.3.0 — 2026-11-27
 
 - Added Ultra / High / Performance graphics presets with saved user preference.
