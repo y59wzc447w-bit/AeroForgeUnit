@@ -115,9 +115,8 @@ namespace AeroForge
                 }
             }
 
-            if (struckPart == null || struckPart.IsDetached) return;
-
-            // Deform the nearest visible mesh section using a spring-mass surface.
+            // Deform the nearest visible mesh section even before optional aircraft modules
+            // have been installed; the default fuselage and nose are soft-body surfaces too.
             SoftBodyDeformer nearestSoftBody = null;
             float nearestSoftBodyDistance = float.MaxValue;
             SoftBodyDeformer[] softBodies = GetComponentsInChildren<SoftBodyDeformer>();
@@ -133,6 +132,9 @@ namespace AeroForge
             }
             if (nearestSoftBody != null)
                 nearestSoftBody.ApplyImpact(hit.point, collision.impulse, damage);
+
+            // The basic fuselage still deforms when no optional CraftPart exists.
+            if (struckPart == null || struckPart.IsDetached) return;
 
             float remaining = struckPart.ApplyDamage(damage);
             Renderer renderer = struckPart.GetComponent<Renderer>();
