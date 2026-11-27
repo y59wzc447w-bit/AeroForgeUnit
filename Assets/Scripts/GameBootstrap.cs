@@ -137,6 +137,55 @@ namespace AeroForge
             SetupGameCamera();
         }
 
+
+        private void BeginCreativeEditor()
+        {
+            if (gameStarted) return;
+            gameStarted = true;
+
+            if (menuPreview != null)
+            {
+                menuPreview.gameObject.SetActive(false);
+                Destroy(menuPreview.gameObject);
+            }
+
+            RenderSettings.fog = false;
+            RenderSettings.ambientLight = new Color(0.55f, 0.59f, 0.66f);
+
+            GameObject ground = GameObject.CreatePrimitive(PrimitiveType.Plane);
+            ground.name = "Creative Ground";
+            ground.transform.position = new Vector3(0f, -0.1f, 0f);
+            ground.transform.localScale = new Vector3(12f, 1f, 12f);
+            ground.GetComponent<Renderer>().material.color = new Color(0.19f, 0.23f, 0.28f);
+
+            Material gridMaterial = MakeMaterial(new Color(0.31f, 0.37f, 0.43f));
+            for (int i = -10; i <= 10; i++)
+            {
+                GameObject lineX = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                lineX.name = "Grid Line";
+                lineX.transform.position = new Vector3(i * 5f, -0.045f, 0f);
+                lineX.transform.localScale = new Vector3(0.025f, 0.012f, 100f);
+                lineX.GetComponent<Renderer>().sharedMaterial = gridMaterial;
+                Destroy(lineX.GetComponent<Collider>());
+
+                GameObject lineZ = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                lineZ.name = "Grid Line";
+                lineZ.transform.position = new Vector3(0f, -0.044f, i * 5f);
+                lineZ.transform.localScale = new Vector3(100f, 0.012f, 0.025f);
+                lineZ.GetComponent<Renderer>().sharedMaterial = gridMaterial;
+                Destroy(lineZ.GetComponent<Collider>());
+            }
+
+            mainCamera.clearFlags = CameraClearFlags.SolidColor;
+            mainCamera.backgroundColor = new Color(0.10f, 0.14f, 0.20f);
+            mainCamera.fieldOfView = 55f;
+            ChaseCamera chase = mainCamera.GetComponent<ChaseCamera>();
+            if (chase != null) Destroy(chase);
+
+            CreativeEditor editor = gameObject.AddComponent<CreativeEditor>();
+            editor.Initialize(mainCamera);
+        }
+
         private void CreateEnvironment()
         {
             GameObject ground = GameObject.CreatePrimitive(PrimitiveType.Plane);
@@ -292,7 +341,7 @@ namespace AeroForge
             GUI.DrawTexture(new Rect(0f, 0f, Screen.width, Screen.height), overlayTexture);
 
             float panelWidth = Mathf.Min(540f, Screen.width - 32f);
-            float panelHeight = Mathf.Min(450f, Screen.height - 32f);
+            float panelHeight = Mathf.Min(530f, Screen.height - 32f);
             Rect panel = new Rect((Screen.width - panelWidth) * 0.5f,
                 (Screen.height - panelHeight) * 0.5f, panelWidth, panelHeight);
             GUI.Box(panel, GUIContent.none, menuPanelStyle);
@@ -305,14 +354,18 @@ namespace AeroForge
             GUILayout.Space(3f);
             GUILayout.Label("FLIGHT ENGINEERING SANDBOX", menuSubtitleStyle, GUILayout.Height(25f));
             GUILayout.Space(24f);
-            GUILayout.Label("Создавай самолёты и дроны из модулей.\nПроверяй свои конструкции в полёте.",
+            GUILayout.Label("Собирай самолёты и дроны или создавай собственные 3D-миры.",
                 menuBodyStyle, GUILayout.Height(58f));
-            GUILayout.Space(26f);
+            GUILayout.Space(18f);
 
-            if (GUILayout.Button("НАЧАТЬ ИГРУ", menuButtonStyle))
+            if (GUILayout.Button("КОНСТРУКТОР САМОЛЁТОВ", menuButtonStyle))
                 BeginGame();
 
-            GUILayout.Space(12f);
+            GUILayout.Space(10f);
+            if (GUILayout.Button("СВОБОДНЫЙ РЕДАКТОР", menuButtonStyle))
+                BeginCreativeEditor();
+
+            GUILayout.Space(10f);
             if (GUILayout.Button("ВЫХОД", menuExitButtonStyle))
                 Application.Quit();
 

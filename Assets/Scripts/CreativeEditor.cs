@@ -1,0 +1,497 @@
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace AeroForge
+{
+    [Serializable]
+    internal sealed class CreativeObjectData
+    {
+        public int primitive;
+        public string objectName;
+        public Vector3 position;
+        public Vector3 rotation;
+        public Vector3 scale;
+        public Color color;
+    }
+
+    [Serializable]
+    internal sealed class CreativeSceneData
+    {
+        public List<CreativeObjectData> objects = new List<CreativeObjectData>();
+    }
+
+    /// <summary>Free-form 3D sandbox editor for building scenes from primitives.</summary>
+    public sealed class CreativeEditor : MonoBehaviour
+    {
+        private const string SaveKey = "AeroForge_CreativeScene_v1";
+        private const float PanelWidth = 315f;
+
+        private readonly List<GameObject> objects = new List<GameObject>();
+        private readonly Dictionary<GameObject, PrimitiveType> primitiveTypes = new Dictionary<GameObject, PrimitiveType>();
+        private readonly Color[] palette =
+        {
+            new Color(0.12f, 0.55f, 0.88f),
+            new Color(0.92f, 0.28f, 0.18f),
+            new Color(0.20f, 0.72f, 0.39f),
+            new Color(0.96f, 0.72f, 0.16f),
+            new Color(0.68f, 0.38f, 0.88f),
+            new Color(0.88f, 0.90f, 0.94f),
+            new Color(0.12f, 0.15f, 0.20f),
+            new Color(0.12f, 0.78f, 0.76f)
+        };
+
+        private Camera editorCamera;
+        private GameObject selected;
+        private Vector2 panelScroll;
+        private Vector3 orbitPivot = new Vector3(0f, 1f, 0f);
+        private float orbitDistance = 19f;
+        private float orbitYaw = -35f;
+        private float orbitPitch = 27f;
+        private bool draggingObject;
+        private Vector3 dragOffset;
+        private string statusMessage = "Выбери форму слева, чтобы начать";
+        private GUIStyle panelStyle;
+        private GUIStyle headingStyle;
+        private GUIStyle smallStyle;
+        private GUIStyle buttonStyle;
+        private GUIStyle selectedStyle;
+
+        public void Initialize(Camera cameraToUse)
+        {
+            editorCamera = cameraToUse;
+            UpdateEditorCamera();
+        }
+
+        private void Update()
+        {
+            if (editorCamera == null) return;
+            HandleMouseSelectionAndDrag();
+            HandleCameraControls();
+            HandleTransformShortcuts();
+        }
+
+        private void HandleMouseSelectionAndDrag()
+        {
+            Vector3 mouse = Input.mousePosition;
+            bool overPanel = mouse.x < PanelWidth + 18f || mouse.y < 44f;
+
+            if (Input.GetMouseButtonDown(0) && !overPanel)
+            {
+                Ray ray = editorCamera.ScreenPointToRay(mouse);
+                RaycastHit hit;
+                if (Physics.Raycast(ray, out hit, 1000f))
+                {
+                    GameObject hitObject = hit.collider.gameObject;
+                    if (objects.Contains(hitObject))
+                    {
+                        Select(hitObject);
+                        draggingObject = true;
+                        Plane dragPlane = new Plane(Vector3.up,
+                            new Vector3(0f, selected.transform.position.y, 0f));
+                        float distance;
+                        if (dragPlane.Raycast(ray, out distance))
+                            dragOffset = selected.transform.position - ray.GetPoint(distance);
+                    }
+                    else
+                    {
+                        Select(null);
+                        draggingObject = false;
+                    }
+                }
+                else
+                {
+                    Select(null);
+                    draggingObject = false;
+                }
+            }
+
+            if (Input.GetMouseButton(0) && draggingObject && selected != null && !overPanel)
+            {
+                Ray ray = editorCamera.ScreenPointToRay(mouse);
+                Plane dragPlane = new Plane(Vector3.up,
+                    new Vector3(0f, selected.transform.position.y, 0f));
+                float distance;
+                if (dragPlane.Raycast(ray, out distance))
+                {
+                    Vector3 point = ray.GetPoint(distance) + dragOffset;
+                    selected.transform.position = new Vector3(point.x,
+                        selected.transform.position.y, point.z);
+                }
+            }
+
+            if (Input.GetMouseButtonUp(0)) draggingObject = false;
+        }
+
+        private void HandleCameraControls()
+        {
+            if (Input.GetMouseButton(1))
+            {
+                orbitYaw += Input.GetAxis("Mouse X") * 3.0f;
+                orbitPitch -= Input.GetAxis("Mouse Y") * 2.4f;
+                orbitPitch = Mathf.Clamp(orbitPitch, 8f, 78f);
+                UpdateEditorCamera();
+            }
+
+            float scroll = Input.mouseScrollDelta.y;
+            if (Mathf.Abs(scroll) > 0.01f)
+            {
+                orbitDistance = Mathf.Clamp(orbitDistance - scroll * 1.4f, 5f, 65f);
+                UpdateEditorCamera();
+            }
+
+            if (Input.GetMouseButton(2))
+            {
+                Vector3 right = editorCamera.transform.right;
+                Vector3 up = editorCamera.transform.up;
+                Vector3 pan = (-right * Input.GetAxis("Mouse X") -
+                               up * Input.GetAxis("Mouse Y")) * (orbitDistance * 0.012f);
+                orbitPivot += pan;
+                UpdateEditorCamera();
+            }
+        }
+
+        private void UpdateEditorCamera()
+        {
+            if (editorCamera == null) return;
+            Quaternion rotation = Quaternion.Euler(orbitPitch, orbitYaw, 0f);
+            editorCamera.transform.position = orbitPivot + rotation * new Vector3(0f, 0f, -orbitDistance);
+            editorCamera.transform.rotation = rotation;
+        }
+
+        private void HandleTransformShortcuts()
+        {
+            if (selected == null) return;
+            float speed = (Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift))
+                ? 12f : 4f;
+            Vector3 movement = Vector3.zero;
+
+            if (Input.GetKey(KeyCode.W) || Input.GetKey(KeyCode.UpArrow)) movement.z += 1f;
+            if (Input.GetKey(KeyCode.S) || Input.GetKey(KeyCode.DownArrow)) movement.z -= 1f;
+            if (Input.GetKey(KeyCode.D) || Input.GetKey(KeyCode.RightArrow)) movement.x += 1f;
+            if (Input.GetKey(KeyCode.A) || Input.GetKey(KeyCode.LeftArrow)) movement.x -= 1f;
+            if (Input.GetKey(KeyCode.R)) movement.y += 1f;
+            if (Input.GetKey(KeyCode.F)) movement.y -= 1f;
+
+            if (movement.sqrMagnitude > 0f)
+                selected.transform.position += movement.normalized * speed * Time.deltaTime;
+
+            float rotation = 90f * Time.deltaTime;
+            if (Input.GetKey(KeyCode.Q)) selected.transform.Rotate(Vector3.up, -rotation, Space.World);
+            if (Input.GetKey(KeyCode.E)) selected.transform.Rotate(Vector3.up, rotation, Space.World);
+
+            if (Input.GetKeyDown(KeyCode.Delete) || Input.GetKeyDown(KeyCode.Backspace))
+                DeleteSelected();
+
+            if ((Input.GetKey(KeyCode.LeftControl) || Input.GetKey(KeyCode.RightControl)) &&
+                Input.GetKeyDown(KeyCode.D))
+                DuplicateSelected();
+
+            if (Input.GetKeyDown(KeyCode.Escape)) Select(null);
+        }
+
+        private void Select(GameObject target)
+        {
+            selected = target;
+            statusMessage = selected == null ? "Объект не выбран" : "Выбран: " + selected.name;
+        }
+
+        private Vector3 GetPlacementPosition()
+        {
+            Ray ray = editorCamera.ScreenPointToRay(
+                new Vector3(Screen.width * 0.58f, Screen.height * 0.48f, 0f));
+            Plane groundPlane = new Plane(Vector3.up, Vector3.zero);
+            float distance;
+            if (groundPlane.Raycast(ray, out distance))
+                return ray.GetPoint(distance) + Vector3.up * 0.5f;
+            return new Vector3(0f, 0.5f, 4f);
+        }
+
+        public void AddPrimitive(PrimitiveType primitive)
+        {
+            GameObject item = GameObject.CreatePrimitive(primitive);
+            item.name = primitive.ToString() + " " + (objects.Count + 1);
+            item.transform.position = GetPlacementPosition();
+
+            if (primitive == PrimitiveType.Plane)
+                item.transform.localScale = new Vector3(0.12f, 1f, 0.12f);
+            else if (primitive == PrimitiveType.Quad)
+                item.transform.localScale = new Vector3(1.5f, 1.5f, 1.5f);
+            else
+                item.transform.localScale = Vector3.one;
+
+            Renderer renderer = item.GetComponent<Renderer>();
+            if (renderer != null) renderer.material = CreateMaterial(palette[0]);
+            objects.Add(item);
+            primitiveTypes[item] = primitive;
+            Select(item);
+            statusMessage = item.name + " добавлен";
+        }
+
+        private static Material CreateMaterial(Color color)
+        {
+            Shader shader = Shader.Find("Universal Render Pipeline/Lit");
+            if (shader == null) shader = Shader.Find("Standard");
+            Material material = new Material(shader);
+            material.color = color;
+            return material;
+        }
+
+        private void SetSelectedColor(Color color)
+        {
+            if (selected == null) return;
+            Renderer renderer = selected.GetComponent<Renderer>();
+            if (renderer != null) renderer.material.color = color;
+        }
+
+        private void DuplicateSelected()
+        {
+            if (selected == null) return;
+            GameObject clone = Instantiate(selected);
+            clone.name = selected.name + " Copy";
+            clone.transform.position += new Vector3(1.2f, 0f, 1.2f);
+            objects.Add(clone);
+            primitiveTypes[clone] = primitiveTypes.ContainsKey(selected) ? primitiveTypes[selected] : PrimitiveType.Cube;
+            Select(clone);
+            statusMessage = "Объект продублирован";
+        }
+
+        private void DeleteSelected()
+        {
+            if (selected == null) return;
+            GameObject target = selected;
+            objects.Remove(target);
+            primitiveTypes.Remove(target);
+            selected = null;
+            Destroy(target);
+            statusMessage = "Объект удалён";
+        }
+
+        private void ClearScene()
+        {
+            for (int i = objects.Count - 1; i >= 0; i--)
+                if (objects[i] != null) Destroy(objects[i]);
+            objects.Clear();
+            primitiveTypes.Clear();
+            selected = null;
+            statusMessage = "Сцена очищена";
+        }
+
+        private void SaveScene()
+        {
+            CreativeSceneData scene = new CreativeSceneData();
+            foreach (GameObject item in objects)
+            {
+                if (item == null) continue;
+                Renderer renderer = item.GetComponent<Renderer>();
+                scene.objects.Add(new CreativeObjectData
+                {
+                    primitive = (int)(primitiveTypes.ContainsKey(item) ? primitiveTypes[item] : PrimitiveType.Cube),
+                    objectName = item.name,
+                    position = item.transform.position,
+                    rotation = item.transform.eulerAngles,
+                    scale = item.transform.localScale,
+                    color = renderer != null ? renderer.material.color : Color.white
+                });
+            }
+
+            PlayerPrefs.SetString(SaveKey, JsonUtility.ToJson(scene));
+            PlayerPrefs.Save();
+            statusMessage = "Сцена сохранена (" + scene.objects.Count + " объектов)";
+        }
+
+        private void LoadScene()
+        {
+            if (!PlayerPrefs.HasKey(SaveKey))
+            {
+                statusMessage = "Сохранённая сцена не найдена";
+                return;
+            }
+
+            CreativeSceneData scene = JsonUtility.FromJson<CreativeSceneData>(
+                PlayerPrefs.GetString(SaveKey));
+            if (scene == null || scene.objects == null)
+            {
+                statusMessage = "Не удалось прочитать сохранение";
+                return;
+            }
+
+            ClearScene();
+            foreach (CreativeObjectData data in scene.objects)
+            {
+                PrimitiveType primitive = (PrimitiveType)Mathf.Clamp(data.primitive, 0, 5);
+                GameObject item = GameObject.CreatePrimitive(primitive);
+                item.name = string.IsNullOrEmpty(data.objectName) ? primitive.ToString() : data.objectName;
+                item.transform.position = data.position;
+                item.transform.eulerAngles = data.rotation;
+                item.transform.localScale = data.scale;
+
+                Renderer renderer = item.GetComponent<Renderer>();
+                if (renderer != null) renderer.material = CreateMaterial(data.color);
+                objects.Add(item);
+                primitiveTypes[item] = primitive;
+            }
+
+            statusMessage = "Сцена загружена (" + objects.Count + " объектов)";
+        }
+
+        private void EnsureStyles()
+        {
+            if (panelStyle != null) return;
+            panelStyle = new GUIStyle(GUI.skin.box)
+            {
+                normal = { background = MakeTexture(new Color(0.025f, 0.045f, 0.075f, 0.96f)) },
+                padding = new RectOffset(12, 12, 12, 12)
+            };
+            headingStyle = new GUIStyle(GUI.skin.label)
+            {
+                fontSize = 19,
+                fontStyle = FontStyle.Bold,
+                normal = { textColor = Color.white }
+            };
+            smallStyle = new GUIStyle(GUI.skin.label)
+            {
+                fontSize = 11,
+                wordWrap = true,
+                normal = { textColor = new Color(0.72f, 0.8f, 0.88f) }
+            };
+            buttonStyle = new GUIStyle(GUI.skin.button)
+            {
+                fontSize = 12,
+                fixedHeight = 30
+            };
+            selectedStyle = new GUIStyle(GUI.skin.label)
+            {
+                fontSize = 13,
+                fontStyle = FontStyle.Bold,
+                wordWrap = true,
+                normal = { textColor = new Color(0.35f, 0.75f, 1f) }
+            };
+        }
+
+        private static Texture2D MakeTexture(Color color)
+        {
+            Texture2D texture = new Texture2D(1, 1);
+            texture.hideFlags = HideFlags.HideAndDontSave;
+            texture.SetPixel(0, 0, color);
+            texture.Apply();
+            return texture;
+        }
+
+        private float DrawAxisSlider(string label, float value, float min, float max)
+        {
+            GUILayout.BeginHorizontal();
+            GUILayout.Label(label, GUILayout.Width(20f));
+            float next = GUILayout.HorizontalSlider(value, min, max);
+            GUILayout.Label(value.ToString("0.0"), GUILayout.Width(42f));
+            GUILayout.EndHorizontal();
+            return next;
+        }
+
+        private void DrawInspector()
+        {
+            if (selected == null)
+            {
+                GUILayout.Label("Кликни по объекту в сцене, чтобы выбрать его.", smallStyle);
+                return;
+            }
+
+            GUILayout.Label("ВЫБРАННЫЙ ОБЪЕКТ", smallStyle);
+            GUILayout.Label(selected.name, selectedStyle);
+            GUILayout.Space(4f);
+            GUILayout.Label("Название", smallStyle);
+            selected.name = GUILayout.TextField(selected.name);
+
+            GUILayout.Space(5f);
+            GUILayout.Label("ПОЗИЦИЯ", smallStyle);
+            Vector3 p = selected.transform.position;
+            p.x = DrawAxisSlider("X", p.x, -50f, 50f);
+            p.y = DrawAxisSlider("Y", p.y, -10f, 40f);
+            p.z = DrawAxisSlider("Z", p.z, -50f, 50f);
+            selected.transform.position = p;
+
+            GUILayout.Space(5f);
+            GUILayout.Label("ПОВОРОТ", smallStyle);
+            Vector3 r = selected.transform.eulerAngles;
+            r.x = DrawAxisSlider("X", r.x, 0f, 360f);
+            r.y = DrawAxisSlider("Y", r.y, 0f, 360f);
+            r.z = DrawAxisSlider("Z", r.z, 0f, 360f);
+            selected.transform.eulerAngles = r;
+
+            GUILayout.Space(5f);
+            GUILayout.Label("РАЗМЕР", smallStyle);
+            Vector3 s = selected.transform.localScale;
+            s.x = DrawAxisSlider("X", s.x, 0.1f, 10f);
+            s.y = DrawAxisSlider("Y", s.y, 0.1f, 10f);
+            s.z = DrawAxisSlider("Z", s.z, 0.1f, 10f);
+            selected.transform.localScale = s;
+
+            GUILayout.Space(6f);
+            GUILayout.Label("ЦВЕТ", smallStyle);
+            GUILayout.BeginHorizontal();
+            Color old = GUI.backgroundColor;
+            for (int i = 0; i < palette.Length; i++)
+            {
+                GUI.backgroundColor = palette[i];
+                if (GUILayout.Button(GUIContent.none, GUILayout.Width(27f), GUILayout.Height(24f)))
+                    SetSelectedColor(palette[i]);
+            }
+            GUI.backgroundColor = old;
+            GUILayout.EndHorizontal();
+
+            GUILayout.Space(8f);
+            GUILayout.BeginHorizontal();
+            if (GUILayout.Button("Дублировать", buttonStyle)) DuplicateSelected();
+            if (GUILayout.Button("Удалить", buttonStyle)) DeleteSelected();
+            GUILayout.EndHorizontal();
+        }
+
+        private void OnGUI()
+        {
+            EnsureStyles();
+            float panelHeight = Screen.height - 28f;
+            GUI.Box(new Rect(14f, 14f, PanelWidth, panelHeight), GUIContent.none, panelStyle);
+
+            GUILayout.BeginArea(new Rect(27f, 24f, PanelWidth - 26f, panelHeight - 20f));
+            panelScroll = GUILayout.BeginScrollView(panelScroll);
+            GUILayout.Label("СВОБОДНЫЙ РЕДАКТОР", headingStyle);
+            GUILayout.Label("Создавай конструкции из 3D-форм", smallStyle);
+            GUILayout.Space(10f);
+
+            GUILayout.Label("ДОБАВИТЬ ОБЪЕКТ", smallStyle);
+            GUILayout.BeginHorizontal();
+            if (GUILayout.Button("Куб", buttonStyle)) AddPrimitive(PrimitiveType.Cube);
+            if (GUILayout.Button("Сфера", buttonStyle)) AddPrimitive(PrimitiveType.Sphere);
+            if (GUILayout.Button("Цилиндр", buttonStyle)) AddPrimitive(PrimitiveType.Cylinder);
+            GUILayout.EndHorizontal();
+            GUILayout.BeginHorizontal();
+            if (GUILayout.Button("Капсула", buttonStyle)) AddPrimitive(PrimitiveType.Capsule);
+            if (GUILayout.Button("Плоскость", buttonStyle)) AddPrimitive(PrimitiveType.Plane);
+            if (GUILayout.Button("Панель", buttonStyle)) AddPrimitive(PrimitiveType.Quad);
+            GUILayout.EndHorizontal();
+
+            GUILayout.Space(9f);
+            GUILayout.Label("СВОЙСТВА ОБЪЕКТА", smallStyle);
+            DrawInspector();
+
+            GUILayout.Space(10f);
+            GUILayout.Label("СЦЕНА", smallStyle);
+            GUILayout.Label("Объектов: " + objects.Count, smallStyle);
+            GUILayout.BeginHorizontal();
+            if (GUILayout.Button("Сохранить", buttonStyle)) SaveScene();
+            if (GUILayout.Button("Загрузить", buttonStyle)) LoadScene();
+            GUILayout.EndHorizontal();
+            if (GUILayout.Button("Очистить всю сцену", buttonStyle)) ClearScene();
+
+            GUILayout.Space(8f);
+            GUILayout.Label(statusMessage, selectedStyle);
+            GUILayout.Space(8f);
+            GUILayout.Label("Управление:\nЛКМ — выбрать и двигать объект\nПКМ + мышь — вращать камеру\nКолесо — приближение\nСКМ + мышь — панорама\nWASD / стрелки — двигать объект\nR / F — вверх / вниз\nQ / E — вращать\nShift — быстрее\nCtrl + D — дубликат\nDelete — удалить", smallStyle);
+            GUILayout.EndScrollView();
+            GUILayout.EndArea();
+
+            GUI.Label(new Rect(PanelWidth + 34f, Screen.height - 30f, 600f, 20f),
+                "AeroForge Creative Mode  •  ПКМ — камера  •  Колесо — масштаб", smallStyle);
+        }
+    }
+}
