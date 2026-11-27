@@ -1,0 +1,53 @@
+using System;
+using System.IO;
+using UnityEditor;
+using UnityEditor.SceneManagement;
+using UnityEditor.Build.Reporting;
+using UnityEngine;
+using UnityEngine.SceneManagement;
+
+namespace AeroForge.Editor
+{
+    /// <summary>Creates a minimal startup scene and builds the Windows x64 player.</summary>
+    public static class WindowsBuild
+    {
+        private const string ScenePath = "Assets/Scenes/Main.unity";
+        private const string OutputPath = "build/StandaloneWindows64/AeroForge.exe";
+
+        public static void Build()
+        {
+            Directory.CreateDirectory("Assets/Scenes");
+            Scene scene;
+            if (File.Exists(ScenePath))
+                scene = EditorSceneManager.OpenScene(ScenePath, OpenSceneMode.Single);
+            else
+            {
+                scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+                if (!EditorSceneManager.SaveScene(scene, ScenePath))
+                    throw new Exception("Could not save startup scene: " + ScenePath);
+            }
+
+            EditorBuildSettings.scenes = new[] { new EditorBuildSettingsScene(ScenePath, true) };
+            PlayerSettings.productName = "AeroForge";
+            PlayerSettings.companyName = "AeroForge";
+            PlayerSettings.defaultScreenWidth = 1600;
+            PlayerSettings.defaultScreenHeight = 900;
+            PlayerSettings.fullScreenMode = FullScreenMode.Windowed;
+
+            string absoluteOutputPath = Path.GetFullPath(OutputPath);
+            Directory.CreateDirectory(Path.GetDirectoryName(absoluteOutputPath));
+            BuildReport report = BuildPipeline.BuildPlayer(new BuildPlayerOptions
+            {
+                scenes = new[] { ScenePath },
+                locationPathName = absoluteOutputPath,
+                target = BuildTarget.StandaloneWindows64,
+                options = BuildOptions.None
+            });
+
+            if (report.summary.result != BuildResult.Succeeded)
+                throw new Exception("Windows build failed: " + report.summary.result +
+                                    ". See the Unity build log for details.");
+            Debug.Log("AeroForge Windows build created: " + absoluteOutputPath);
+        }
+    }
+}
