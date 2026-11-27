@@ -111,11 +111,7 @@ namespace AeroForge
             Renderer renderer = part.GetComponent<Renderer>();
             if (renderer != null)
             {
-                Shader shader = Shader.Find("Universal Render Pipeline/Lit");
-                if (shader == null) shader = Shader.Find("Standard");
-                Material material = new Material(shader);
-                material.color = color;
-                renderer.sharedMaterial = material;
+                renderer.sharedMaterial = AeroForgeMaterials.Create(color);
             }
 
             Collider collider = part.GetComponent<Collider>();
