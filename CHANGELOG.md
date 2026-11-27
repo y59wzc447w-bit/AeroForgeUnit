@@ -1,5 +1,12 @@
 # AeroForge changelog
 
+## v0.3.7 — 2026-11-28
+
+- Reduced aircraft maximum speed to 250 km/h and maximum angular velocity; increased rotational damping.
+- Capped lift per lifting surface so wing forces cannot accelerate the aircraft to extreme altitudes.
+- Added a 20 km upper flight-world safety boundary.
+- Updated public lobby game-version metadata to 0.3.7.
+
 ## v0.3.6 — 2026-11-28
 
 - Tuned aircraft physics: reduced engine and rotor thrust, lowered lift scaling, increased aerodynamic / angular damping, and capped top speed and rotation to prevent extreme acceleration and uncontrolled spinning.

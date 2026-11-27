@@ -12,8 +12,9 @@ namespace AeroForge
         [SerializeField] private float engineThrustScale = 0.20f;
         [SerializeField] private float rotorThrustScale = 0.55f;
         [SerializeField] private float liftScale = 0.08f;
-        [SerializeField] private float maxSpeedKmh = 650f;
-        [SerializeField] private float maxAngularSpeed = 1.35f;
+        [SerializeField] private float maxSpeedKmh = 250f;
+        [SerializeField] private float maxAngularSpeed = 0.8f;
+        [SerializeField] private float maxAltitudeMeters = 20000f;
 
         private Rigidbody body;
         private bool flightEnabled;
@@ -35,7 +36,7 @@ namespace AeroForge
             body.isKinematic = true;
             body.interpolation = RigidbodyInterpolation.Interpolate;
             body.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
-            body.angularDrag = 2.4f;
+            body.angularDrag = 3.5f;
             body.maxAngularVelocity = maxAngularSpeed;
         }
 
@@ -167,6 +168,14 @@ namespace AeroForge
 
             float speed = body.velocity.magnitude;
             bool hasWings = false;
+            int liftingSurfaceCount = 0;
+            foreach (CraftPart surface in parts)
+            {
+                if (surface.Kind == PartKind.Wing || surface.Kind == PartKind.Tail)
+                    liftingSurfaceCount++;
+            }
+            float maxLiftPerSurface = body.mass * Physics.gravity.magnitude * 2f
+                / Mathf.Max(1, liftingSurfaceCount);
 
             foreach (CraftPart part in parts)
             {
@@ -194,6 +203,7 @@ namespace AeroForge
                             {
                                 liftDirection.Normalize();
                                 float lift = 0.5f * 1.225f * speed * speed * part.SurfaceArea * liftScale;
+                                lift = Mathf.Min(lift, maxLiftPerSurface);
                                 body.AddForceAtPosition(liftDirection * lift,
                                     part.transform.position, ForceMode.Force);
                             }
@@ -220,6 +230,16 @@ namespace AeroForge
             float maxAngular = maxAngularSpeed;
             if (body.angularVelocity.sqrMagnitude > maxAngular * maxAngular)
                 body.angularVelocity = body.angularVelocity.normalized * maxAngular;
+
+            // Prevent runaway vertical acceleration from sending the craft outside the test world.
+            Vector3 safePosition = body.position;
+            if (safePosition.y > maxAltitudeMeters)
+            {
+                safePosition.y = maxAltitudeMeters;
+                body.position = safePosition;
+                if (body.velocity.y > 0f)
+                    body.velocity = new Vector3(body.velocity.x, 0f, body.velocity.z);
+            }
         }
     }
 }
