@@ -45,6 +45,13 @@ namespace AeroForge.Editor
             EditorBuildSettings.scenes = new[] { new EditorBuildSettingsScene(ScenePath, true) };
             PlayerSettings.productName = "AeroForge";
             PlayerSettings.companyName = "AeroForge";
+            string versionPath = Path.GetFullPath("VERSION");
+            if (!File.Exists(versionPath))
+                throw new Exception("VERSION file is missing: " + versionPath);
+            string version = File.ReadAllText(versionPath).Trim();
+            if (string.IsNullOrEmpty(version))
+                throw new Exception("VERSION file is empty.");
+            PlayerSettings.bundleVersion = version;
             PlayerSettings.defaultScreenWidth = 1600;
             PlayerSettings.defaultScreenHeight = 900;
             PlayerSettings.fullScreenMode = FullScreenMode.Windowed;

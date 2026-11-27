@@ -1,5 +1,7 @@
 # AeroForge — Unity 3D prototype
 
+**Текущая версия: 0.2.0** (версия сборки читается из файла `VERSION`).
+
 Прототип 3D-песочницы для сборки летательной техники и свободного конструирования. Это не копия BeamNG.drive и не полноценный soft-body симулятор: используются Rigidbody, соединения FixedJoint, повреждение деталей, отрыв модулей и разлёт обломков.
 
 ## Как открыть
@@ -64,4 +66,4 @@
 
 Файл лицензии Windows обычно находится в C:\ProgramData\Unity\Unity_lic.ulf. Не отправляй лицензию или пароль в чат и не добавляй их в git.
 
-Затем открой вкладку Actions, выбери Build AeroForge for Windows, нажми Run workflow и оставь тег v0.1.0 (либо введи новый). После успешной сборки ZIP появится в Actions → Artifacts и в Releases.
+Затем открой вкладку Actions, выбери Build AeroForge for Windows, нажми Run workflow и оставь `auto`, чтобы взять тег из файла `VERSION`, либо укажи собственный тег формата `vMAJOR.MINOR.PATCH`. После успешной сборки ZIP появится в Actions → Artifacts и в Releases.
