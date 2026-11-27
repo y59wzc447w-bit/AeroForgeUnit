@@ -41,6 +41,10 @@ namespace AeroForge
         private Material rotorMaterial;
         private Material batteryMaterial;
         private Material detailMaterial;
+        private Material superEngineMaterial;
+        private Material hyperEngineMaterial;
+        private Material titanWingMaterial;
+        private Material superRotorMaterial;
         private int rotorIndex;
         private int batteryIndex;
         private int engineIndex;
@@ -63,6 +67,10 @@ namespace AeroForge
             rotorMaterial = MakeMaterial(new Color(0.18f, 0.2f, 0.23f));
             batteryMaterial = MakeMaterial(new Color(0.22f, 0.68f, 0.36f));
             detailMaterial = MakeMaterial(new Color(0.92f, 0.72f, 0.18f));
+            superEngineMaterial = MakeMaterial(new Color(0.05f, 0.85f, 1f));
+            hyperEngineMaterial = MakeMaterial(new Color(1f, 0.12f, 0.68f));
+            titanWingMaterial = MakeMaterial(new Color(0.2f, 0.95f, 0.42f));
+            superRotorMaterial = MakeMaterial(new Color(1f, 0.78f, 0.08f));
         }
 
         private Material MakeMaterial(Color color)
@@ -166,21 +174,84 @@ namespace AeroForge
             return true;
         }
 
+
+        public bool TryInstallAdminItem(AdminItemType item)
+        {
+            if (!CanBuild()) return false;
+
+            AdminItemInventory inventory = AdminItemInventory.Instance;
+            if (inventory == null || inventory.GetCount(item) <= 0) return false;
+            if (item == AdminItemType.SuperRotor && rotorIndex >= rotorPositions.Length)
+                return false;
+
+            if (!inventory.TryConsume(item)) return false;
+
+            switch (item)
+            {
+                case AdminItemType.SuperEngine:
+                    engineIndex++;
+                    CreatePart(PartKind.Engine,
+                        new Vector3(engineIndex % 2 == 0 ? 0.72f : -0.72f, 0.08f,
+                            -1.05f - (engineIndex - 1) * 0.46f),
+                        new Vector3(0.82f, 0.72f, 1.18f), 1500f, 0f, 4.2f,
+                        superEngineMaterial, "SUPER ENGINE");
+                    break;
+
+                case AdminItemType.HyperEngine:
+                    engineIndex++;
+                    CreatePart(PartKind.Engine,
+                        new Vector3(engineIndex % 2 == 0 ? 0.82f : -0.82f, 0.12f,
+                            -1.1f - (engineIndex - 1) * 0.52f),
+                        new Vector3(1.05f, 0.92f, 1.5f), 3600f, 0f, 6.5f,
+                        hyperEngineMaterial, "HYPER ENGINE");
+                    break;
+
+                case AdminItemType.TitanWing:
+                    wingBuilds++;
+                    float wingZ = 0.15f - (wingBuilds - 1) * 0.5f;
+                    CreatePart(PartKind.Wing, new Vector3(-1.65f, 0.03f, wingZ),
+                        new Vector3(3.35f, 0.18f, 1.05f), 0f, 5.2f, 2.4f,
+                        titanWingMaterial, "TITAN WING");
+                    CreatePart(PartKind.Wing, new Vector3(1.65f, 0.03f, wingZ),
+                        new Vector3(3.35f, 0.18f, 1.05f), 0f, 5.2f, 2.4f,
+                        titanWingMaterial, "TITAN WING");
+                    break;
+
+                case AdminItemType.SuperRotor:
+                    Vector3 rotorPosition = rotorPositions[rotorIndex++];
+                    CreatePart(PartKind.Rotor, rotorPosition,
+                        new Vector3(1.05f, 0.18f, 1.05f), 185f, 0f, 1.35f,
+                        superRotorMaterial, "SUPER ROTOR");
+                    break;
+
+                default:
+                    return false;
+            }
+
+            UpdateMass();
+            return true;
+        }
+
         private bool CanBuild()
         {
             return controller != null && !controller.FlightEnabled;
         }
 
         private void CreatePart(PartKind kind, Vector3 localPosition, Vector3 localScale,
-            float strength, float area, float mass)
+            float strength, float area, float mass, Material customMaterial = null,
+            string customName = null)
         {
             PrimitiveType primitive = kind == PartKind.Rotor ? PrimitiveType.Cylinder : PrimitiveType.Cube;
             GameObject part = GameObject.CreatePrimitive(primitive);
-            part.name = kind.ToString();
+            part.name = string.IsNullOrEmpty(customName)
+                ? DisplayPartName(kind, strength, area) : customName;
             part.transform.SetParent(craftRoot, false);
             part.transform.localPosition = localPosition;
             part.transform.localScale = localScale;
-            part.GetComponent<Renderer>().sharedMaterial = MaterialFor(kind);
+            Renderer partRenderer = part.GetComponent<Renderer>();
+            if (partRenderer != null)
+                partRenderer.sharedMaterial = customMaterial != null
+                    ? customMaterial : MaterialFor(kind, strength, area);
             CraftPart module = part.AddComponent<CraftPart>();
             module.Kind = kind;
             module.Strength = strength;
@@ -202,8 +273,13 @@ namespace AeroForge
             }
         }
 
-        private Material MaterialFor(PartKind kind)
+        private Material MaterialFor(PartKind kind, float strength = 0f, float area = 0f)
         {
+            if (kind == PartKind.Engine && strength >= 2500f) return hyperEngineMaterial;
+            if (kind == PartKind.Engine && strength >= 1000f) return superEngineMaterial;
+            if (kind == PartKind.Wing && area >= 4f) return titanWingMaterial;
+            if (kind == PartKind.Rotor && strength >= 100f) return superRotorMaterial;
+
             switch (kind)
             {
                 case PartKind.Wing:
@@ -213,6 +289,15 @@ namespace AeroForge
                 case PartKind.Battery: return batteryMaterial;
                 default: return detailMaterial;
             }
+        }
+
+        private static string DisplayPartName(PartKind kind, float strength, float area)
+        {
+            if (kind == PartKind.Engine && strength >= 2500f) return "HYPER ENGINE";
+            if (kind == PartKind.Engine && strength >= 1000f) return "SUPER ENGINE";
+            if (kind == PartKind.Wing && area >= 4f) return "TITAN WING";
+            if (kind == PartKind.Rotor && strength >= 100f) return "SUPER ROTOR";
+            return kind.ToString();
         }
 
         private void UpdateMass()

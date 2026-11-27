@@ -1,5 +1,12 @@
 # AeroForge changelog
 
+## v0.3.3 — 2026-11-27
+
+- Added persistent Admin Abuse inventory items: Super Engine, Hyper Engine, Titan Wing and Super Rotor.
+- Added item grants to the F8 Admin Abuse panel and an aircraft-constructor quickbar to install owned items.
+- Admin parts use stronger propulsion / lift values, distinct visual materials and retain their upgraded stats and appearance when saving and loading a craft design.
+- Updated public lobby game-version metadata to 0.3.3.
+
 ## v0.3.2 — 2026-11-27
 
 - Added an F8 Admin Abuse panel for chaotic sandbox actions: area explosions, meteor strikes, low gravity, launching players and props, turbo movement, and giant pilot visuals.

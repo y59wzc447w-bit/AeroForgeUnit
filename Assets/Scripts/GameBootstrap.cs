@@ -45,6 +45,8 @@ namespace AeroForge
 
         private void Start()
         {
+            if (AdminItemInventory.Instance == null)
+                gameObject.AddComponent<AdminItemInventory>();
             AdminAbusePanel adminPanel = gameObject.AddComponent<AdminAbusePanel>();
             adminPanel.Initialize(this);
             SetupMainMenu();
@@ -610,6 +612,69 @@ namespace AeroForge
             multiplayerStatus = message;
         }
 
+
+        private string adminItemStatus = "Выдай предметы через F8";
+
+        private void DrawAdminItemQuickbar()
+        {
+            AdminItemInventory inventory = AdminItemInventory.Instance;
+            if (inventory == null) return;
+
+            float width = Mathf.Min(286f, Mathf.Max(220f, Screen.width - 360f));
+            const float height = 232f;
+            float x = Mathf.Max(350f, Screen.width - width - 18f);
+            float y = Mathf.Max(112f, Screen.height - height - 18f);
+            GUI.Box(new Rect(x, y, width, height), GUIContent.none, menuPanelStyle);
+
+            GUILayout.BeginArea(new Rect(x + 12f, y + 9f, width - 24f, height - 18f));
+            GUILayout.Label("ADMIN INVENTORY", menuSubtitleStyle);
+            GUILayout.Label("Предметы устанавливаются до начала полёта.", hintStyle);
+            GUILayout.Space(5f);
+
+            bool previousEnabled = GUI.enabled;
+            GUI.enabled = previousEnabled && inventory.GetCount(AdminItemType.SuperEngine) > 0;
+            if (GUILayout.Button("СУПЕРДВИГАТЕЛЬ  ×" + inventory.GetCount(AdminItemType.SuperEngine),
+                menuExitButtonStyle, GUILayout.Height(34f)))
+                InstallAdminItem(AdminItemType.SuperEngine);
+
+            GUI.enabled = previousEnabled && inventory.GetCount(AdminItemType.HyperEngine) > 0;
+            if (GUILayout.Button("ГИПЕРДВИГАТЕЛЬ  ×" + inventory.GetCount(AdminItemType.HyperEngine),
+                menuExitButtonStyle, GUILayout.Height(34f)))
+                InstallAdminItem(AdminItemType.HyperEngine);
+
+            GUILayout.BeginHorizontal();
+            GUI.enabled = previousEnabled && inventory.GetCount(AdminItemType.TitanWing) > 0;
+            if (GUILayout.Button("ТИТАН-КРЫЛО ×" + inventory.GetCount(AdminItemType.TitanWing),
+                menuExitButtonStyle, GUILayout.Height(34f)))
+                InstallAdminItem(AdminItemType.TitanWing);
+
+            GUI.enabled = previousEnabled && inventory.GetCount(AdminItemType.SuperRotor) > 0;
+            if (GUILayout.Button("СУПЕРРОТОР ×" + inventory.GetCount(AdminItemType.SuperRotor),
+                menuExitButtonStyle, GUILayout.Height(34f)))
+                InstallAdminItem(AdminItemType.SuperRotor);
+            GUILayout.EndHorizontal();
+
+            GUI.enabled = previousEnabled;
+            GUILayout.Space(3f);
+            GUILayout.Label(adminItemStatus, hintStyle);
+            GUILayout.EndArea();
+        }
+
+        private void InstallAdminItem(AdminItemType item)
+        {
+            if (builder == null || builder.Controller == null ||
+                builder.Controller.FlightEnabled)
+            {
+                adminItemStatus = "Вернись в конструктор, чтобы установить предмет";
+                return;
+            }
+
+            if (builder.TryInstallAdminItem(item))
+                adminItemStatus = "Установлено: " + AdminItemInventory.DisplayName(item);
+            else
+                adminItemStatus = "Нет предмета или слот ротора заполнен";
+        }
+
         private void OnGUI()
         {
             if (!gameStarted)
@@ -675,6 +740,7 @@ namespace AeroForge
                 GUILayout.Label("Ctrl — уменьшить тягу", hintStyle);
             }
             GUILayout.EndArea();
+            if (!flying) DrawAdminItemQuickbar();
             GUI.Box(new Rect(Screen.width - 244f, 18f, 226f, 82f), GUIContent.none, menuPanelStyle);
             GUILayout.BeginArea(new Rect(Screen.width - 230f, 28f, 198f, 64f));
             GUILayout.Label("ГРАФИКА  " + AeroForgeGraphics.CurrentPresetName, menuSubtitleStyle);

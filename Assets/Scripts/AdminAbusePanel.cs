@@ -33,6 +33,7 @@ namespace AeroForge
         private Texture2D panelTexture;
         private Texture2D buttonTexture;
         private Texture2D buttonHoverTexture;
+        private Vector2 adminScroll;
 
         public void Initialize(GameBootstrap owner)
         {
@@ -94,13 +95,14 @@ namespace AeroForge
                 return;
             }
 
-            float width = Mathf.Min(370f, Screen.width - 24f);
-            float height = 354f;
+            float width = Mathf.Min(390f, Screen.width - 24f);
+            float height = Mathf.Min(540f, Screen.height - 70f);
             float x = Screen.width - width - 12f;
             float y = 48f;
             GUI.Box(new Rect(x, y, width, height), GUIContent.none, panelStyle);
 
             GUILayout.BeginArea(new Rect(x + 16f, y + 12f, width - 32f, height - 24f));
+            adminScroll = GUILayout.BeginScrollView(adminScroll);
             GUILayout.BeginHorizontal();
             GUILayout.Label("ADMIN ABUSE", headingStyle);
             GUILayout.FlexibleSpace();
@@ -139,9 +141,42 @@ namespace AeroForge
             if (GUILayout.Button("СБРОСИТЬ ВСЕ ЭФФЕКТЫ", buttonStyle, GUILayout.Height(38f)))
                 Execute(ResetCommand);
 
+            GUILayout.Space(12f);
+            GUILayout.Label("ПРЕДМЕТЫ ДЛЯ САМОЛЁТОВ", headingStyle);
+            GUILayout.Label("Выдача в инвентарь конструктора:", hintStyle);
+
+            GUILayout.BeginHorizontal();
+            if (GUILayout.Button("СУПЕРДВИГАТЕЛЬ +1", buttonStyle, GUILayout.Height(38f)))
+                GrantItem(AdminItemType.SuperEngine);
+            if (GUILayout.Button("ГИПЕРДВИГАТЕЛЬ +1", buttonStyle, GUILayout.Height(38f)))
+                GrantItem(AdminItemType.HyperEngine);
+            GUILayout.EndHorizontal();
+
+            GUILayout.BeginHorizontal();
+            if (GUILayout.Button("ТИТАН-КРЫЛО +1", buttonStyle, GUILayout.Height(38f)))
+                GrantItem(AdminItemType.TitanWing);
+            if (GUILayout.Button("СУПЕРРОТОР +1", buttonStyle, GUILayout.Height(38f)))
+                GrantItem(AdminItemType.SuperRotor);
+            GUILayout.EndHorizontal();
+
             GUILayout.Space(7f);
             GUILayout.Label(statusMessage, statusStyle);
+            GUILayout.EndScrollView();
             GUILayout.EndArea();
+        }
+
+
+        private void GrantItem(AdminItemType item)
+        {
+            AdminItemInventory inventory = AdminItemInventory.Instance;
+            if (inventory == null)
+            {
+                statusMessage = "Инвентарь ещё не создан";
+                return;
+            }
+
+            inventory.AddItem(item, 1);
+            statusMessage = "Получен предмет: " + AdminItemInventory.DisplayName(item);
         }
 
         private void Execute(int command)
