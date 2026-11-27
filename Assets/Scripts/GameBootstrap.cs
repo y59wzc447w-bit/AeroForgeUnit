@@ -9,6 +9,7 @@ namespace AeroForge
         private Transform menuPreview;
         private bool gameStarted;
         private bool showMultiplayerMenu;
+        private bool showSettings;
         private string multiplayerLobbyName = "AeroForge Room";
         private string multiplayerStatus = "Загружаю список открытых комнат...";
         private Vector2 multiplayerLobbyScroll;
@@ -66,8 +67,14 @@ namespace AeroForge
             GameObject sun = new GameObject("Menu Sun");
             Light light = sun.AddComponent<Light>();
             light.type = LightType.Directional;
-            light.intensity = 1.25f;
+            light.intensity = 1.35f;
+            light.color = new Color(1f, 0.91f, 0.79f);
+            light.shadows = LightShadows.Soft;
+            light.shadowStrength = 0.88f;
+            light.shadowBias = 0.045f;
+            light.shadowNormalBias = 0.35f;
             sun.transform.rotation = Quaternion.Euler(38f, -28f, 0f);
+            AeroForgeGraphics.ConfigureWorldLighting(light);
 
             GameObject cameraObject = new GameObject("Main Camera");
             cameraObject.tag = "MainCamera";
@@ -75,9 +82,12 @@ namespace AeroForge
             mainCamera.fieldOfView = 42f;
             mainCamera.nearClipPlane = 0.1f;
             mainCamera.farClipPlane = 500f;
-            mainCamera.clearFlags = CameraClearFlags.SolidColor;
-            mainCamera.backgroundColor = new Color(0.055f, 0.09f, 0.15f);
+            mainCamera.clearFlags = CameraClearFlags.Skybox;
+            mainCamera.backgroundColor = new Color(0.34f, 0.54f, 0.73f);
+            mainCamera.allowHDR = true;
+            mainCamera.allowMSAA = true;
             cameraObject.AddComponent<AudioListener>();
+            AeroForgeGraphics.Apply(mainCamera);
             cameraObject.transform.position = new Vector3(7f, 4.2f, -9.5f);
             cameraObject.transform.LookAt(Vector3.zero);
 
@@ -160,12 +170,13 @@ namespace AeroForge
 
             RenderSettings.fog = false;
             RenderSettings.ambientLight = new Color(0.55f, 0.59f, 0.66f);
+            AeroForgeGraphics.Apply(mainCamera);
 
             GameObject ground = GameObject.CreatePrimitive(PrimitiveType.Plane);
             ground.name = "Creative Ground";
             ground.transform.position = new Vector3(0f, -0.1f, 0f);
             ground.transform.localScale = new Vector3(12f, 1f, 12f);
-            ground.GetComponent<Renderer>().sharedMaterial = AeroForgeMaterials.Create(new Color(0.19f, 0.23f, 0.28f));
+            ground.GetComponent<Renderer>().sharedMaterial = AeroForgeMaterials.CreateGrass(new Vector2(24f, 24f));
 
             Material gridMaterial = MakeMaterial(new Color(0.31f, 0.37f, 0.43f));
             for (int i = -10; i <= 10; i++)
@@ -201,13 +212,13 @@ namespace AeroForge
             ground.name = "Test Range Ground";
             ground.transform.position = new Vector3(0f, -0.55f, 18f);
             ground.transform.localScale = new Vector3(24f, 1f, 38f);
-            ground.GetComponent<Renderer>().sharedMaterial = AeroForgeMaterials.Create(new Color(0.24f, 0.34f, 0.27f));
+            ground.GetComponent<Renderer>().sharedMaterial = AeroForgeMaterials.CreateGrass(new Vector2(48f, 64f));
 
             GameObject runway = GameObject.CreatePrimitive(PrimitiveType.Cube);
             runway.name = "Runway";
             runway.transform.position = new Vector3(0f, -0.39f, 18f);
             runway.transform.localScale = new Vector3(11f, 0.08f, 75f);
-            runway.GetComponent<Renderer>().sharedMaterial = AeroForgeMaterials.Create(new Color(0.19f, 0.2f, 0.22f));
+            runway.GetComponent<Renderer>().sharedMaterial = AeroForgeMaterials.CreateAsphalt(new Vector2(12f, 70f));
 
             for (int i = 0; i < 10; i++)
             {
@@ -219,11 +230,40 @@ namespace AeroForge
                 Destroy(mark.GetComponent<Collider>());
             }
 
-            RenderSettings.ambientLight = new Color(0.55f, 0.58f, 0.62f);
+            RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Trilight;
+            RenderSettings.ambientSkyColor = new Color(0.54f, 0.68f, 0.82f);
+            RenderSettings.ambientEquatorColor = new Color(0.47f, 0.51f, 0.53f);
+            RenderSettings.ambientGroundColor = new Color(0.19f, 0.23f, 0.18f);
             RenderSettings.fog = true;
             RenderSettings.fogColor = new Color(0.66f, 0.76f, 0.84f);
-            RenderSettings.fogMode = FogMode.Exponential;
-            RenderSettings.fogDensity = 0.0025f;
+            RenderSettings.fogMode = FogMode.ExponentialSquared;
+            RenderSettings.fogDensity = 0.00115f;
+            Material runwayLight = AeroForgeMaterials.CreateEmissive(new Color(0.22f, 0.67f, 1f), 1.8f);
+            Material runwayWarmLight = AeroForgeMaterials.CreateEmissive(new Color(1f, 0.68f, 0.25f), 1.5f);
+            for (int i = 0; i < 18; i++)
+            {
+                float z = -16f + i * 4.2f;
+                CreateRunwayLight(new Vector3(-5.65f, -0.22f, z), runwayLight);
+                CreateRunwayLight(new Vector3(5.65f, -0.22f, z), runwayLight);
+            }
+            for (int i = 0; i < 4; i++)
+            {
+                float z = -19f + i * 2.1f;
+                CreateRunwayLight(new Vector3(-5.25f, -0.21f, z), runwayWarmLight, 0.16f);
+                CreateRunwayLight(new Vector3(5.25f, -0.21f, z), runwayWarmLight, 0.16f);
+            }
+        }
+
+        private static void CreateRunwayLight(Vector3 position, Material material,
+            float scale = 0.12f)
+        {
+            GameObject marker = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+            marker.name = "Runway Edge Light";
+            marker.transform.position = position;
+            marker.transform.localScale = Vector3.one * scale;
+            marker.GetComponent<Renderer>().sharedMaterial = material;
+            Collider markerCollider = marker.GetComponent<Collider>();
+            if (markerCollider != null) Destroy(markerCollider);
         }
 
         private void SetupGameCamera()
@@ -239,8 +279,9 @@ namespace AeroForge
             mainCamera.fieldOfView = 70f;
             mainCamera.nearClipPlane = 0.1f;
             mainCamera.farClipPlane = 1200f;
-            mainCamera.clearFlags = CameraClearFlags.SolidColor;
+            mainCamera.clearFlags = CameraClearFlags.Skybox;
             mainCamera.backgroundColor = new Color(0.66f, 0.76f, 0.84f);
+            AeroForgeGraphics.Apply(mainCamera);
 
             ChaseCamera chase = mainCamera.GetComponent<ChaseCamera>();
             if (chase == null) chase = mainCamera.gameObject.AddComponent<ChaseCamera>();
@@ -282,6 +323,9 @@ namespace AeroForge
             primaryHoverTexture = MakeTexture(new Color(0.12f, 0.53f, 0.86f, 1f));
             secondaryButtonTexture = MakeTexture(new Color(0.13f, 0.18f, 0.25f, 1f));
             secondaryHoverTexture = MakeTexture(new Color(0.20f, 0.27f, 0.36f, 1f));
+            buttonStyle.normal.background = secondaryButtonTexture;
+            buttonStyle.hover.background = secondaryHoverTexture;
+            buttonStyle.active.background = primaryHoverTexture;
 
             menuPanelStyle = new GUIStyle(GUI.skin.box)
             {
@@ -290,7 +334,7 @@ namespace AeroForge
             };
             menuTitleStyle = new GUIStyle(GUI.skin.label)
             {
-                fontSize = 42,
+                fontSize = 44,
                 fontStyle = FontStyle.Bold,
                 alignment = TextAnchor.MiddleCenter,
                 normal = { textColor = Color.white }
@@ -310,9 +354,9 @@ namespace AeroForge
             };
             menuButtonStyle = new GUIStyle(GUI.skin.button)
             {
-                fontSize = 19,
+                fontSize = 17,
                 fontStyle = FontStyle.Bold,
-                fixedHeight = 58,
+                fixedHeight = 54,
                 alignment = TextAnchor.MiddleCenter,
                 normal = { background = primaryButtonTexture, textColor = Color.white },
                 hover = { background = primaryHoverTexture, textColor = Color.white },
@@ -320,8 +364,9 @@ namespace AeroForge
             };
             menuExitButtonStyle = new GUIStyle(GUI.skin.button)
             {
-                fontSize = 15,
-                fixedHeight = 46,
+                fontSize = 14,
+                fontStyle = FontStyle.Bold,
+                fixedHeight = 44,
                 alignment = TextAnchor.MiddleCenter,
                 normal = { background = secondaryButtonTexture, textColor = new Color(0.86f, 0.9f, 0.95f) },
                 hover = { background = secondaryHoverTexture, textColor = Color.white },
@@ -378,16 +423,66 @@ namespace AeroForge
             if (GUILayout.Button("СЕТЕВАЯ ИГРА", menuButtonStyle))
                 OpenMultiplayerMenu();
 
-            GUILayout.Space(10f);
+            GUILayout.Space(8f);
+            if (GUILayout.Button("НАСТРОЙКИ ГРАФИКИ", menuExitButtonStyle))
+                showSettings = true;
+
+            GUILayout.Space(8f);
             if (GUILayout.Button("ВЫХОД", menuExitButtonStyle))
                 Application.Quit();
 
             GUILayout.FlexibleSpace();
-            GUILayout.Label("AEROForge  •  РАННЯЯ ВЕРСИЯ 0.1", menuFooterStyle,
+            GUILayout.Label("AEROFORGE  •  v" + Application.version + "  •  FLIGHT ENGINEERING", menuFooterStyle,
                 GUILayout.Height(20f));
             GUILayout.EndArea();
         }
 
+
+        private void DrawSettingsMenu()
+        {
+            EnsureStyles();
+            GUI.DrawTexture(new Rect(0f, 0f, Screen.width, Screen.height), overlayTexture);
+            float panelWidth = Mathf.Min(620f, Screen.width - 32f);
+            float panelHeight = Mathf.Min(520f, Screen.height - 32f);
+            Rect panel = new Rect((Screen.width - panelWidth) * 0.5f,
+                (Screen.height - panelHeight) * 0.5f, panelWidth, panelHeight);
+            GUI.Box(panel, GUIContent.none, menuPanelStyle);
+            float inset = 42f;
+            GUILayout.BeginArea(new Rect(panel.x + inset, panel.y + 26f,
+                panel.width - inset * 2f, panel.height - 52f));
+            GUILayout.BeginHorizontal();
+            if (GUILayout.Button("← НАЗАД", menuExitButtonStyle, GUILayout.Width(136f)))
+                showSettings = false;
+            GUILayout.FlexibleSpace();
+            GUILayout.EndHorizontal();
+            GUILayout.Space(14f);
+            GUILayout.Label("ГРАФИКА И ЭКРАН", menuTitleStyle, GUILayout.Height(58f));
+            GUILayout.Label("Настрой визуальное качество и производительность.",
+                menuBodyStyle, GUILayout.Height(44f));
+            GUILayout.Space(16f);
+            GUILayout.Label("ПРЕСЕТ КАЧЕСТВА", menuSubtitleStyle, GUILayout.Height(28f));
+            GUILayout.BeginHorizontal();
+            if (GUILayout.Button("ПРОИЗВОДИТЕЛЬНОСТЬ", menuExitButtonStyle))
+                AeroForgeGraphics.SetPreset(0, mainCamera);
+            if (GUILayout.Button("ВЫСОКОЕ", menuExitButtonStyle))
+                AeroForgeGraphics.SetPreset(1, mainCamera);
+            if (GUILayout.Button("УЛЬТРА", menuButtonStyle))
+                AeroForgeGraphics.SetPreset(2, mainCamera);
+            GUILayout.EndHorizontal();
+            GUILayout.Space(12f);
+            GUILayout.Label("СЕЙЧАС: " + AeroForgeGraphics.CurrentPresetName,
+                menuSubtitleStyle, GUILayout.Height(28f));
+            GUILayout.Label(AeroForgeGraphics.CurrentPresetDescription,
+                hintStyle, GUILayout.MinHeight(48f));
+            GUILayout.Space(18f);
+            string screenMode = Screen.fullScreen ? "ПОЛНЫЙ ЭКРАН: ВКЛ" : "ПОЛНЫЙ ЭКРАН: ВЫКЛ";
+            if (GUILayout.Button(screenMode, menuExitButtonStyle))
+                Screen.fullScreen = !Screen.fullScreen;
+            GUILayout.FlexibleSpace();
+            GUILayout.Label("Настройки сохраняются автоматически.", menuFooterStyle,
+                GUILayout.Height(22f));
+            GUILayout.EndArea();
+        }
 
         private void OpenMultiplayerMenu()
         {
@@ -516,6 +611,7 @@ namespace AeroForge
             if (!gameStarted)
             {
                 if (showMultiplayerMenu) DrawMultiplayerMenu();
+                else if (showSettings) DrawSettingsMenu();
                 else DrawMainMenu();
                 return;
             }
@@ -525,49 +621,62 @@ namespace AeroForge
             CraftController craft = builder.Controller;
             bool flying = craft.FlightEnabled;
 
-            GUI.Box(new Rect(14f, 14f, 290f, flying ? 184f : 440f), GUIContent.none);
-            GUILayout.BeginArea(new Rect(27f, 22f, 264f, flying ? 168f : 422f));
-            GUILayout.Label("AEROFORGE", titleStyle);
-            GUILayout.Label(flying ? "РЕЖИМ ИСПЫТАНИЙ" : "КОНСТРУКТОР ТЕХНИКИ", labelStyle);
-            GUILayout.Space(5f);
-
+            float hudHeight = flying ? 270f : 565f;
+            GUI.Box(new Rect(18f, 18f, 326f, hudHeight), GUIContent.none, menuPanelStyle);
+            GUILayout.BeginArea(new Rect(34f, 28f, 294f, hudHeight - 22f));
+            GUILayout.Label("AEROFORGE  /  FLIGHT DECK", menuSubtitleStyle);
+            GUILayout.Label(flying ? "ПОЛЁТНЫЕ ИСПЫТАНИЯ" : "СБОРКА ЛЕТАТЕЛЬНОГО АППАРАТА", titleStyle, GUILayout.Height(36f));
+            GUILayout.Label(flying ? "СИСТЕМЫ ПОЛЁТА" : "МОДУЛИ КОНСТРУКЦИИ", menuSubtitleStyle);
+            GUILayout.Space(6f);
             if (!flying)
             {
-                GUILayout.Label("Добавляй детали — собирай самолёт или дрон.", hintStyle);
-                GUILayout.Space(7f);
-                if (GUILayout.Button("+ Пара крыльев", buttonStyle)) builder.AddWingPair();
-                if (GUILayout.Button("+ Двигатель", buttonStyle)) builder.AddEngine();
-                if (GUILayout.Button("+ Ротор (до 4 шт.)", buttonStyle)) builder.AddRotor();
-                if (GUILayout.Button("+ Батарея / аккумулятор", buttonStyle)) builder.AddBattery();
-                if (GUILayout.Button("+ Хвостовое оперение", buttonStyle)) builder.AddTail();
-                if (GUILayout.Button("+ Камера", buttonStyle)) builder.AddCamera();
-                GUILayout.Space(5f);
+                GUILayout.Label("Добавляй секции и проверяй свою конструкцию.", hintStyle);
+                GUILayout.Space(8f);
                 GUILayout.BeginHorizontal();
-                if (GUILayout.Button("Сохранить", buttonStyle)) builder.SaveDesign();
-                if (GUILayout.Button("Загрузить", buttonStyle)) builder.LoadDesign();
+                if (GUILayout.Button("+ КРЫЛО", buttonStyle)) builder.AddWingPair();
+                if (GUILayout.Button("+ ДВИГАТЕЛЬ", buttonStyle)) builder.AddEngine();
                 GUILayout.EndHorizontal();
-                if (GUILayout.Button("ОЧИСТИТЬ СБОРКУ", buttonStyle)) builder.ClearParts();
-                GUILayout.Space(6f);
-                if (GUILayout.Button("▶ НАЧАТЬ ИСПЫТАНИЯ", buttonStyle)) craft.SetFlightEnabled(true);
-                GUILayout.Label("Модулей установлено: " + builder.PartCount, hintStyle);
+                GUILayout.BeginHorizontal();
+                if (GUILayout.Button("+ РОТОР", buttonStyle)) builder.AddRotor();
+                if (GUILayout.Button("+ АКБ", buttonStyle)) builder.AddBattery();
+                GUILayout.EndHorizontal();
+                GUILayout.BeginHorizontal();
+                if (GUILayout.Button("+ ХВОСТ", buttonStyle)) builder.AddTail();
+                if (GUILayout.Button("+ КАМЕРА", buttonStyle)) builder.AddCamera();
+                GUILayout.EndHorizontal();
+                GUILayout.Space(7f);
+                GUILayout.BeginHorizontal();
+                if (GUILayout.Button("СОХРАНИТЬ", buttonStyle)) builder.SaveDesign();
+                if (GUILayout.Button("ЗАГРУЗИТЬ", buttonStyle)) builder.LoadDesign();
+                GUILayout.EndHorizontal();
+                if (GUILayout.Button("ОЧИСТИТЬ КОНСТРУКЦИЮ", menuExitButtonStyle)) builder.ClearParts();
+                GUILayout.Space(8f);
+                GUILayout.Label("УСТАНОВЛЕНО МОДУЛЕЙ", menuSubtitleStyle);
+                GUILayout.Label(builder.PartCount.ToString(), menuTitleStyle, GUILayout.Height(48f));
+                if (GUILayout.Button("▶  НАЧАТЬ ИСПЫТАНИЯ", menuButtonStyle)) craft.SetFlightEnabled(true);
             }
             else
             {
-                GUILayout.Label("Скорость: " + craft.SpeedKmh.ToString("0") + " км/ч", labelStyle);
-                GUILayout.Label("Высота: " + craft.Altitude.ToString("0.0") + " м", labelStyle);
+                GUILayout.BeginVertical(menuPanelStyle);
+                GUILayout.Label("СКОРОСТЬ", menuSubtitleStyle);
+                GUILayout.Label(craft.SpeedKmh.ToString("0") + "  км/ч", menuTitleStyle, GUILayout.Height(48f));
+                GUILayout.Label("ВЫСОТА  " + craft.Altitude.ToString("0.0") + " м", labelStyle);
+                GUILayout.EndVertical();
                 GUILayout.Space(8f);
-                if (GUILayout.Button("Вернуться в конструктор", buttonStyle)) craft.SetFlightEnabled(false);
-                if (GUILayout.Button("Сбросить на площадку", buttonStyle)) builder.ResetCraft();
+                if (GUILayout.Button("ВЕРНУТЬСЯ В КОНСТРУКТОР", menuExitButtonStyle)) craft.SetFlightEnabled(false);
+                if (GUILayout.Button("СБРОСИТЬ НА ПЛОЩАДКУ", menuButtonStyle)) builder.ResetCraft();
                 GUILayout.Space(8f);
-                GUILayout.Label("W / S — тангаж    A / D — крен", hintStyle);
-                GUILayout.Label("Q / E — рыскание", hintStyle);
-                GUILayout.Label("Shift — полный газ", hintStyle);
+                GUILayout.Label("W / S — тангаж     A / D — крен", hintStyle);
+                GUILayout.Label("Q / E — рыскание     Shift — полный газ", hintStyle);
                 GUILayout.Label("Ctrl — уменьшить тягу", hintStyle);
             }
             GUILayout.EndArea();
-
-            GUI.Label(new Rect(16f, Screen.height - 28f, 600f, 22f),
-                "AeroForge Prototype  •  Unity 3D  •  Упрощённая физика полёта", hintStyle);
+            GUI.Box(new Rect(Screen.width - 244f, 18f, 226f, 82f), GUIContent.none, menuPanelStyle);
+            GUILayout.BeginArea(new Rect(Screen.width - 230f, 28f, 198f, 64f));
+            GUILayout.Label("ГРАФИКА  " + AeroForgeGraphics.CurrentPresetName, menuSubtitleStyle);
+            GUILayout.Label("AEROFORGE  v" + Application.version, hintStyle);
+            GUILayout.EndArea();
+            GUI.Label(new Rect(18f, Screen.height - 30f, 760f, 22f), "AeroForge  •  W/S тангаж  •  A/D крен  •  Q/E рыскание  •  Shift тяга", hintStyle);
         }
     }
 }

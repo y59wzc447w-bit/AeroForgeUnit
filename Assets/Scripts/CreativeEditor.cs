@@ -58,6 +58,8 @@ namespace AeroForge
         private GUIStyle smallStyle;
         private GUIStyle buttonStyle;
         private GUIStyle selectedStyle;
+        private Texture2D buttonTexture;
+        private Texture2D buttonHoverTexture;
 
         public void Initialize(Camera cameraToUse)
         {
@@ -535,10 +537,13 @@ namespace AeroForge
         private void EnsureStyles()
         {
             if (panelStyle != null) return;
+            buttonTexture = MakeTexture(new Color(0.08f, 0.25f, 0.40f, 1f));
+            buttonHoverTexture = MakeTexture(new Color(0.12f, 0.42f, 0.63f, 1f));
             panelStyle = new GUIStyle(GUI.skin.box)
             {
-                normal = { background = MakeTexture(new Color(0.025f, 0.045f, 0.075f, 0.96f)) },
-                padding = new RectOffset(12, 12, 12, 12)
+                normal = { background = MakeTexture(new Color(0.018f, 0.033f, 0.058f, 0.97f)) },
+                border = new RectOffset(14, 14, 14, 14),
+                padding = new RectOffset(14, 14, 14, 14)
             };
             headingStyle = new GUIStyle(GUI.skin.label)
             {
@@ -555,7 +560,11 @@ namespace AeroForge
             buttonStyle = new GUIStyle(GUI.skin.button)
             {
                 fontSize = 12,
-                fixedHeight = 30
+                fontStyle = FontStyle.Bold,
+                fixedHeight = 34,
+                normal = { background = buttonTexture, textColor = Color.white },
+                hover = { background = buttonHoverTexture, textColor = Color.white },
+                active = { background = buttonHoverTexture, textColor = Color.white }
             };
             selectedStyle = new GUIStyle(GUI.skin.label)
             {
@@ -660,8 +669,9 @@ namespace AeroForge
 
             GUILayout.BeginArea(new Rect(27f, 24f, PanelWidth - 26f, panelHeight - 20f));
             panelScroll = GUILayout.BeginScrollView(panelScroll);
-            GUILayout.Label("СВОБОДНЫЙ РЕДАКТОР", headingStyle);
-            GUILayout.Label("Создавай конструкции из 3D-форм", smallStyle);
+            GUILayout.Label("AEROFORGE  /  STUDIO", headingStyle);
+            GUILayout.Label("СВОБОДНЫЙ 3D-РЕДАКТОР", selectedStyle);
+            GUILayout.Label("Создавай конструкции из 3D-форм и испытывай физику.", smallStyle);
             GUILayout.Space(10f);
 
             GUILayout.Label("ДОБАВИТЬ ОБЪЕКТ", smallStyle);

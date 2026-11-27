@@ -1,5 +1,15 @@
 # AeroForge changelog
 
+## v0.3.0 — 2026-11-27
+
+- Added Ultra / High / Performance graphics presets with saved user preference.
+- Added 2x/4x/8x anti-aliasing, anisotropic filtering, soft cascade shadows, HDR output and longer shadow distance on supported PCs.
+- Added a custom atmospheric sky gradient, improved ambient lighting and cinematic bloom / color grading for the built-in render pipeline.
+- Added procedural grass and asphalt surface textures with mipmaps and anisotropic filtering.
+- Added emissive runway edge markers and approach lights.
+- Redesigned the main menu, graphics settings screen, aircraft constructor HUD and free-editor panel with a consistent AeroForge visual style.
+- Updated the public lobby game-version metadata to 0.3.
+
 ## v0.2.0 — 2026-11-27
 
 - Fixed runtime materials: aircraft, runway, editor primitives and multiplayer visuals now use a bundled material from Resources.
