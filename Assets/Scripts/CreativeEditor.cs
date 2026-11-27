@@ -395,7 +395,7 @@ namespace AeroForge
                     breakable.ActivatePhysics();
                 }
                 ConnectNearbyObjects();
-                statusMessage = "Физика включена: детали могут сталкиваться и разрушаться";
+                statusMessage = "Soft Body включён: поверхности мнутся, пружинят и разрушаются";
             }
             else
             {

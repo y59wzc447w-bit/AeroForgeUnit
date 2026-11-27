@@ -1,5 +1,15 @@
 # AeroForge changelog
 
+## v0.3.8 — 2026-11-28
+
+- Added a spring-mass Soft Body surface solver for aircraft modules, fuselage, nose, rotor blades and Creative Editor props.
+- Collision impulses now deform nearby mesh nodes; edge springs and elastic damping create visible flex and rebound, while hard impacts can leave permanent dents.
+- Integrated Soft Body deformation with existing prop damage and breakage.
+- Added local soft-body deformation to aircraft collision handling; multiplayer object deformation is not yet replicated between clients.
+- Updated public lobby game-version metadata to 0.3.8.
+
+ AeroForge changelog
+
 ## v0.3.7 — 2026-11-28
 
 - Reduced aircraft maximum speed to 250 km/h and maximum angular velocity; increased rotational damping.

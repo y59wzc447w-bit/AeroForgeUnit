@@ -117,6 +117,23 @@ namespace AeroForge
 
             if (struckPart == null || struckPart.IsDetached) return;
 
+            // Deform the nearest visible mesh section using a spring-mass surface.
+            SoftBodyDeformer nearestSoftBody = null;
+            float nearestSoftBodyDistance = float.MaxValue;
+            SoftBodyDeformer[] softBodies = GetComponentsInChildren<SoftBodyDeformer>();
+            foreach (SoftBodyDeformer softBody in softBodies)
+            {
+                if (softBody == null || !softBody.isActiveAndEnabled) continue;
+                float distance = Vector3.Distance(softBody.transform.position, hit.point);
+                if (distance < nearestSoftBodyDistance)
+                {
+                    nearestSoftBodyDistance = distance;
+                    nearestSoftBody = softBody;
+                }
+            }
+            if (nearestSoftBody != null)
+                nearestSoftBody.ApplyImpact(hit.point, collision.impulse, damage);
+
             float remaining = struckPart.ApplyDamage(damage);
             Renderer renderer = struckPart.GetComponent<Renderer>();
             if (renderer != null)

@@ -15,7 +15,7 @@ namespace AeroForge
         private float integrity;
         private Rigidbody body;
         private MeshFilter meshFilter;
-        private Mesh deformedMesh;
+        private SoftBodyDeformer softBody;
         private bool physicsActive;
         private bool broken;
         private float lastImpactTime = -1f;
@@ -29,6 +29,10 @@ namespace AeroForge
             integrity = maxIntegrity;
             body = GetComponent<Rigidbody>();
             meshFilter = GetComponent<MeshFilter>();
+            softBody = GetComponent<SoftBodyDeformer>();
+            if (softBody == null)
+                softBody = gameObject.AddComponent<SoftBodyDeformer>();
+            softBody.Initialize();
         }
 
         public void ActivatePhysics()
@@ -107,43 +111,11 @@ namespace AeroForge
                 ? collision.GetContact(0)
                 : default(ContactPoint);
 
-            if (collision.contactCount > 0)
-                DeformMesh(contact.point, contact.normal, impactDamage);
+            if (collision.contactCount > 0 && softBody != null)
+                softBody.ApplyImpact(contact.point, collision.impulse, impactDamage);
 
             if (integrity <= 0f)
                 Fracture(contact.point, collision.impulse);
-        }
-
-        private void DeformMesh(Vector3 hitPoint, Vector3 hitNormal, float damage)
-        {
-            if (meshFilter == null || meshFilter.sharedMesh == null) return;
-
-            if (deformedMesh == null)
-            {
-                deformedMesh = Instantiate(meshFilter.sharedMesh);
-                deformedMesh.name = meshFilter.sharedMesh.name + " (Damaged)";
-                meshFilter.mesh = deformedMesh;
-            }
-
-            Vector3[] vertices = deformedMesh.vertices;
-            float radius = Mathf.Clamp(GetApproximateWorldSize().magnitude * 0.28f, 0.22f, 1.1f);
-            float depth = Mathf.Clamp(damage * 0.0012f, 0.015f, 0.18f);
-            Vector3 push = -hitNormal.normalized * depth;
-
-            for (int i = 0; i < vertices.Length; i++)
-            {
-                Vector3 worldVertex = transform.TransformPoint(vertices[i]);
-                float distance = Vector3.Distance(worldVertex, hitPoint);
-                if (distance >= radius) continue;
-
-                float influence = 1f - distance / radius;
-                worldVertex += push * influence * influence;
-                vertices[i] = transform.InverseTransformPoint(worldVertex);
-            }
-
-            deformedMesh.vertices = vertices;
-            deformedMesh.RecalculateNormals();
-            deformedMesh.RecalculateBounds();
         }
 
         private void Fracture(Vector3 point, Vector3 impactImpulse)

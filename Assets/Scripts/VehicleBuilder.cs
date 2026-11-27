@@ -97,6 +97,7 @@ namespace AeroForge
             fuselage.transform.SetParent(craftRoot, false);
             fuselage.transform.localScale = new Vector3(0.55f, 0.48f, 2.8f);
             fuselage.GetComponent<Renderer>().sharedMaterial = detailMaterial;
+            fuselage.AddComponent<SoftBodyDeformer>();
             Destroy(fuselage.GetComponent<Collider>());
 
             GameObject nose = GameObject.CreatePrimitive(PrimitiveType.Sphere);
@@ -105,6 +106,7 @@ namespace AeroForge
             nose.transform.localPosition = new Vector3(0f, 0.02f, 1.28f);
             nose.transform.localScale = new Vector3(0.48f, 0.42f, 0.55f);
             nose.GetComponent<Renderer>().sharedMaterial = wingMaterial;
+            nose.AddComponent<SoftBodyDeformer>();
             Destroy(nose.GetComponent<Collider>());
         }
 
@@ -248,6 +250,7 @@ namespace AeroForge
             part.transform.SetParent(craftRoot, false);
             part.transform.localPosition = localPosition;
             part.transform.localScale = localScale;
+            part.AddComponent<SoftBodyDeformer>();
             Renderer partRenderer = part.GetComponent<Renderer>();
             if (partRenderer != null)
                 partRenderer.sharedMaterial = customMaterial != null
@@ -269,6 +272,7 @@ namespace AeroForge
                 blade.transform.localPosition = new Vector3(0f, 0.8f, 0f);
                 blade.transform.localScale = new Vector3(1.25f, 0.045f, 0.13f);
                 blade.GetComponent<Renderer>().sharedMaterial = detailMaterial;
+                blade.AddComponent<SoftBodyDeformer>();
                 Destroy(blade.GetComponent<Collider>());
             }
         }
