@@ -6,27 +6,135 @@ namespace AeroForge
     {
         private VehicleBuilder builder;
         private Camera mainCamera;
-        private bool showHelp = true;
+        private Transform menuPreview;
+        private bool gameStarted;
+
         private GUIStyle titleStyle;
         private GUIStyle labelStyle;
         private GUIStyle hintStyle;
         private GUIStyle buttonStyle;
+        private GUIStyle menuPanelStyle;
+        private GUIStyle menuTitleStyle;
+        private GUIStyle menuSubtitleStyle;
+        private GUIStyle menuBodyStyle;
+        private GUIStyle menuButtonStyle;
+        private GUIStyle menuExitButtonStyle;
+        private GUIStyle menuFooterStyle;
+
+        private Texture2D panelTexture;
+        private Texture2D overlayTexture;
+        private Texture2D primaryButtonTexture;
+        private Texture2D primaryHoverTexture;
+        private Texture2D secondaryButtonTexture;
+        private Texture2D secondaryHoverTexture;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
-        private static void StartGame()
+        private static void EnsureBootstrap()
         {
             if (FindObjectOfType<GameBootstrap>() != null) return;
-            GameObject bootstrap = new GameObject("AeroForge Game");
-            bootstrap.AddComponent<GameBootstrap>();
+            new GameObject("AeroForge Bootstrap").AddComponent<GameBootstrap>();
         }
 
         private void Start()
         {
+            SetupMainMenu();
+        }
+
+        private void Update()
+        {
+            if (!gameStarted && menuPreview != null)
+                menuPreview.Rotate(Vector3.up, 10f * Time.deltaTime, Space.World);
+        }
+
+        private void SetupMainMenu()
+        {
+            RenderSettings.ambientLight = new Color(0.42f, 0.48f, 0.58f);
+
+            GameObject sun = new GameObject("Menu Sun");
+            Light light = sun.AddComponent<Light>();
+            light.type = LightType.Directional;
+            light.intensity = 1.25f;
+            sun.transform.rotation = Quaternion.Euler(38f, -28f, 0f);
+
+            GameObject cameraObject = new GameObject("Main Camera");
+            cameraObject.tag = "MainCamera";
+            mainCamera = cameraObject.AddComponent<Camera>();
+            mainCamera.fieldOfView = 42f;
+            mainCamera.nearClipPlane = 0.1f;
+            mainCamera.farClipPlane = 500f;
+            mainCamera.clearFlags = CameraClearFlags.SolidColor;
+            mainCamera.backgroundColor = new Color(0.055f, 0.09f, 0.15f);
+            cameraObject.AddComponent<AudioListener>();
+            cameraObject.transform.position = new Vector3(7f, 4.2f, -9.5f);
+            cameraObject.transform.LookAt(Vector3.zero);
+
+            CreateMenuPreview();
+        }
+
+        private void CreateMenuPreview()
+        {
+            menuPreview = new GameObject("Main Menu Aircraft Preview").transform;
+            menuPreview.position = new Vector3(0f, 0.2f, 0f);
+            menuPreview.rotation = Quaternion.Euler(8f, -18f, -5f);
+
+            Material body = MakeMaterial(new Color(0.82f, 0.86f, 0.91f));
+            Material accent = MakeMaterial(new Color(0.12f, 0.55f, 0.88f));
+            Material dark = MakeMaterial(new Color(0.12f, 0.16f, 0.22f));
+
+            AddPreviewPart(PrimitiveType.Cube, "Fuselage", menuPreview, Vector3.zero,
+                new Vector3(0.58f, 0.5f, 3.8f), body);
+            AddPreviewPart(PrimitiveType.Sphere, "Nose", menuPreview,
+                new Vector3(0f, 0.02f, 1.86f), new Vector3(0.58f, 0.44f, 0.62f), accent);
+            AddPreviewPart(PrimitiveType.Cube, "Main Wing", menuPreview,
+                new Vector3(0f, 0.02f, 0.15f), new Vector3(5.2f, 0.12f, 0.92f), accent);
+            AddPreviewPart(PrimitiveType.Cube, "Tail Wing", menuPreview,
+                new Vector3(0f, 0.05f, -1.55f), new Vector3(2.0f, 0.1f, 0.55f), body);
+            AddPreviewPart(PrimitiveType.Cube, "Tail Fin", menuPreview,
+                new Vector3(0f, 0.42f, -1.6f), new Vector3(0.12f, 0.82f, 0.5f), accent);
+            AddPreviewPart(PrimitiveType.Cylinder, "Left Engine", menuPreview,
+                new Vector3(-1.35f, -0.22f, -0.1f), new Vector3(0.2f, 0.18f, 0.65f), dark);
+            AddPreviewPart(PrimitiveType.Cylinder, "Right Engine", menuPreview,
+                new Vector3(1.35f, -0.22f, -0.1f), new Vector3(0.2f, 0.18f, 0.65f), dark);
+        }
+
+        private static void AddPreviewPart(PrimitiveType primitive, string objectName,
+            Transform parent, Vector3 localPosition, Vector3 localScale, Material material)
+        {
+            GameObject part = GameObject.CreatePrimitive(primitive);
+            part.name = objectName;
+            part.transform.SetParent(parent, false);
+            part.transform.localPosition = localPosition;
+            part.transform.localScale = localScale;
+            part.GetComponent<Renderer>().sharedMaterial = material;
+            Collider partCollider = part.GetComponent<Collider>();
+            if (partCollider != null) Destroy(partCollider);
+        }
+
+        private static Material MakeMaterial(Color color)
+        {
+            Shader shader = Shader.Find("Universal Render Pipeline/Lit");
+            if (shader == null) shader = Shader.Find("Standard");
+            Material material = new Material(shader);
+            material.color = color;
+            return material;
+        }
+
+        private void BeginGame()
+        {
+            if (gameStarted) return;
+            gameStarted = true;
+
+            if (menuPreview != null)
+            {
+                menuPreview.gameObject.SetActive(false);
+                Destroy(menuPreview.gameObject);
+            }
+
             CreateEnvironment();
             GameObject builderObject = new GameObject("Vehicle Builder");
             builder = builderObject.AddComponent<VehicleBuilder>();
             builder.Initialize();
-            SetupCamera();
+            SetupGameCamera();
         }
 
         private void CreateEnvironment()
@@ -53,11 +161,6 @@ namespace AeroForge
                 Destroy(mark.GetComponent<Collider>());
             }
 
-            GameObject sun = new GameObject("Sun");
-            Light light = sun.AddComponent<Light>();
-            light.type = LightType.Directional;
-            light.intensity = 1.15f;
-            sun.transform.rotation = Quaternion.Euler(48f, -32f, 0f);
             RenderSettings.ambientLight = new Color(0.55f, 0.58f, 0.62f);
             RenderSettings.fog = true;
             RenderSettings.fogColor = new Color(0.66f, 0.76f, 0.84f);
@@ -65,25 +168,33 @@ namespace AeroForge
             RenderSettings.fogDensity = 0.0025f;
         }
 
-        private void SetupCamera()
+        private void SetupGameCamera()
         {
-            GameObject cameraObject = new GameObject("Main Camera");
-            cameraObject.tag = "MainCamera";
-            mainCamera = cameraObject.AddComponent<Camera>();
+            if (mainCamera == null)
+            {
+                GameObject cameraObject = new GameObject("Main Camera");
+                cameraObject.tag = "MainCamera";
+                mainCamera = cameraObject.AddComponent<Camera>();
+                cameraObject.AddComponent<AudioListener>();
+            }
+
             mainCamera.fieldOfView = 70f;
             mainCamera.nearClipPlane = 0.1f;
             mainCamera.farClipPlane = 1200f;
-            cameraObject.AddComponent<AudioListener>();
+            mainCamera.clearFlags = CameraClearFlags.SolidColor;
+            mainCamera.backgroundColor = new Color(0.66f, 0.76f, 0.84f);
 
-            ChaseCamera chase = cameraObject.AddComponent<ChaseCamera>();
+            ChaseCamera chase = mainCamera.GetComponent<ChaseCamera>();
+            if (chase == null) chase = mainCamera.gameObject.AddComponent<ChaseCamera>();
             chase.Target = builder.CraftRoot;
-            cameraObject.transform.position = new Vector3(0f, 7f, -13f);
-            cameraObject.transform.LookAt(builder.CraftRoot.position);
+            mainCamera.transform.position = new Vector3(0f, 7f, -13f);
+            mainCamera.transform.LookAt(builder.CraftRoot.position);
         }
 
         private void EnsureStyles()
         {
             if (titleStyle != null) return;
+
             titleStyle = new GUIStyle(GUI.skin.label)
             {
                 fontSize = 21,
@@ -106,10 +217,119 @@ namespace AeroForge
                 fontSize = 13,
                 fixedHeight = 31
             };
+
+            panelTexture = MakeTexture(new Color(0.035f, 0.065f, 0.11f, 0.94f));
+            overlayTexture = MakeTexture(new Color(0.015f, 0.03f, 0.055f, 0.38f));
+            primaryButtonTexture = MakeTexture(new Color(0.08f, 0.42f, 0.72f, 1f));
+            primaryHoverTexture = MakeTexture(new Color(0.12f, 0.53f, 0.86f, 1f));
+            secondaryButtonTexture = MakeTexture(new Color(0.13f, 0.18f, 0.25f, 1f));
+            secondaryHoverTexture = MakeTexture(new Color(0.20f, 0.27f, 0.36f, 1f));
+
+            menuPanelStyle = new GUIStyle(GUI.skin.box)
+            {
+                normal = { background = panelTexture },
+                border = new RectOffset(18, 18, 18, 18)
+            };
+            menuTitleStyle = new GUIStyle(GUI.skin.label)
+            {
+                fontSize = 42,
+                fontStyle = FontStyle.Bold,
+                alignment = TextAnchor.MiddleCenter,
+                normal = { textColor = Color.white }
+            };
+            menuSubtitleStyle = new GUIStyle(GUI.skin.label)
+            {
+                fontSize = 14,
+                alignment = TextAnchor.MiddleCenter,
+                normal = { textColor = new Color(0.25f, 0.68f, 0.98f) }
+            };
+            menuBodyStyle = new GUIStyle(GUI.skin.label)
+            {
+                fontSize = 15,
+                wordWrap = true,
+                alignment = TextAnchor.MiddleCenter,
+                normal = { textColor = new Color(0.82f, 0.87f, 0.93f) }
+            };
+            menuButtonStyle = new GUIStyle(GUI.skin.button)
+            {
+                fontSize = 19,
+                fontStyle = FontStyle.Bold,
+                fixedHeight = 58,
+                alignment = TextAnchor.MiddleCenter,
+                normal = { background = primaryButtonTexture, textColor = Color.white },
+                hover = { background = primaryHoverTexture, textColor = Color.white },
+                active = { background = primaryHoverTexture, textColor = Color.white }
+            };
+            menuExitButtonStyle = new GUIStyle(GUI.skin.button)
+            {
+                fontSize = 15,
+                fixedHeight = 46,
+                alignment = TextAnchor.MiddleCenter,
+                normal = { background = secondaryButtonTexture, textColor = new Color(0.86f, 0.9f, 0.95f) },
+                hover = { background = secondaryHoverTexture, textColor = Color.white },
+                active = { background = secondaryHoverTexture, textColor = Color.white }
+            };
+            menuFooterStyle = new GUIStyle(GUI.skin.label)
+            {
+                fontSize = 11,
+                alignment = TextAnchor.MiddleCenter,
+                normal = { textColor = new Color(0.55f, 0.62f, 0.7f) }
+            };
+        }
+
+        private static Texture2D MakeTexture(Color color)
+        {
+            Texture2D texture = new Texture2D(1, 1);
+            texture.hideFlags = HideFlags.HideAndDontSave;
+            texture.SetPixel(0, 0, color);
+            texture.Apply();
+            return texture;
+        }
+
+        private void DrawMainMenu()
+        {
+            EnsureStyles();
+            GUI.DrawTexture(new Rect(0f, 0f, Screen.width, Screen.height), overlayTexture);
+
+            float panelWidth = Mathf.Min(540f, Screen.width - 32f);
+            float panelHeight = Mathf.Min(450f, Screen.height - 32f);
+            Rect panel = new Rect((Screen.width - panelWidth) * 0.5f,
+                (Screen.height - panelHeight) * 0.5f, panelWidth, panelHeight);
+            GUI.Box(panel, GUIContent.none, menuPanelStyle);
+
+            float inset = Mathf.Min(44f, panelWidth * 0.09f);
+            GUILayout.BeginArea(new Rect(panel.x + inset, panel.y + 24f,
+                panel.width - inset * 2f, panel.height - 48f));
+            GUILayout.Space(22f);
+            GUILayout.Label("AEROFORGE", menuTitleStyle, GUILayout.Height(58f));
+            GUILayout.Space(3f);
+            GUILayout.Label("FLIGHT ENGINEERING SANDBOX", menuSubtitleStyle, GUILayout.Height(25f));
+            GUILayout.Space(24f);
+            GUILayout.Label("Создавай самолёты и дроны из модулей.\nПроверяй свои конструкции в полёте.",
+                menuBodyStyle, GUILayout.Height(58f));
+            GUILayout.Space(26f);
+
+            if (GUILayout.Button("НАЧАТЬ ИГРУ", menuButtonStyle))
+                BeginGame();
+
+            GUILayout.Space(12f);
+            if (GUILayout.Button("ВЫХОД", menuExitButtonStyle))
+                Application.Quit();
+
+            GUILayout.FlexibleSpace();
+            GUILayout.Label("AEROForge  •  РАННЯЯ ВЕРСИЯ 0.1", menuFooterStyle,
+                GUILayout.Height(20f));
+            GUILayout.EndArea();
         }
 
         private void OnGUI()
         {
+            if (!gameStarted)
+            {
+                DrawMainMenu();
+                return;
+            }
+
             if (builder == null || builder.Controller == null) return;
             EnsureStyles();
             CraftController craft = builder.Controller;

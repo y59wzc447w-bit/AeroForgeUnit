@@ -8,7 +8,7 @@ using UnityEngine.SceneManagement;
 
 namespace AeroForge.Editor
 {
-    /// <summary>Creates a minimal startup scene and builds the Windows x64 player.</summary>
+    /// <summary>Creates a startup scene with the game bootstrap and builds the Windows x64 player.</summary>
     public static class WindowsBuild
     {
         private const string ScenePath = "Assets/Scenes/Main.unity";
@@ -21,11 +21,26 @@ namespace AeroForge.Editor
             if (File.Exists(ScenePath))
                 scene = EditorSceneManager.OpenScene(ScenePath, OpenSceneMode.Single);
             else
-            {
                 scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
-                if (!EditorSceneManager.SaveScene(scene, ScenePath))
-                    throw new Exception("Could not save startup scene: " + ScenePath);
+
+            bool hasBootstrap = false;
+            foreach (GameObject root in scene.GetRootGameObjects())
+            {
+                if (root.GetComponent<AeroForge.GameBootstrap>() != null)
+                {
+                    hasBootstrap = true;
+                    break;
+                }
             }
+
+            if (!hasBootstrap)
+            {
+                GameObject bootstrap = new GameObject("AeroForge Bootstrap");
+                bootstrap.AddComponent<AeroForge.GameBootstrap>();
+            }
+
+            if (!EditorSceneManager.SaveScene(scene, ScenePath))
+                throw new Exception("Could not save startup scene: " + ScenePath);
 
             EditorBuildSettings.scenes = new[] { new EditorBuildSettingsScene(ScenePath, true) };
             PlayerSettings.productName = "AeroForge";
