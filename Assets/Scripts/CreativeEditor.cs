@@ -68,11 +68,11 @@ namespace AeroForge
         private void Update()
         {
             if (editorCamera == null) return;
+            SyncNetworkObjects();
             for (int i = objects.Count - 1; i >= 0; i--)
             {
                 if (objects[i] == null)
                 {
-                    if (objects[i] != null) primitiveTypes.Remove(objects[i]);
                     objects.RemoveAt(i);
                 }
             }
@@ -92,7 +92,9 @@ namespace AeroForge
                 RaycastHit hit;
                 if (Physics.Raycast(ray, out hit, 1000f))
                 {
-                    GameObject hitObject = hit.collider.gameObject;
+                    NetworkedProp networkProp = hit.collider.GetComponentInParent<NetworkedProp>();
+                    GameObject hitObject = networkProp != null
+                        ? networkProp.gameObject : hit.collider.gameObject;
                     if (objects.Contains(hitObject))
                     {
                         Select(hitObject);
@@ -203,7 +205,47 @@ namespace AeroForge
         private void Select(GameObject target)
         {
             selected = target;
+            if (selected != null)
+            {
+                NetworkedProp networkProp = selected.GetComponent<NetworkedProp>();
+                if (networkProp != null)
+                    networkProp.RequestEditOwnershipServerRpc();
+            }
             statusMessage = selected == null ? "Объект не выбран" : "Выбран: " + selected.name;
+        }
+
+        private bool IsOnline
+        {
+            get { return NetworkSession.Instance != null && NetworkSession.Instance.IsOnline; }
+        }
+
+        private void SyncNetworkObjects()
+        {
+            if (!IsOnline) return;
+
+            NetworkedProp[] networkProps = FindObjectsOfType<NetworkedProp>();
+            foreach (NetworkedProp networkProp in networkProps)
+            {
+                if (networkProp == null || objects.Contains(networkProp.gameObject)) continue;
+                objects.Add(networkProp.gameObject);
+                primitiveTypes[networkProp.gameObject] = (PrimitiveType)Mathf.Clamp(
+                    networkProp.Shape.Value, 0, 5);
+            }
+        }
+
+        private Renderer GetObjectRenderer(GameObject item)
+        {
+            if (item == null) return null;
+            NetworkedProp networkProp = item.GetComponent<NetworkedProp>();
+            return networkProp != null ? networkProp.VisualRenderer : item.GetComponent<Renderer>();
+        }
+
+        private PrimitiveType GetObjectPrimitive(GameObject item)
+        {
+            NetworkedProp networkProp = item != null ? item.GetComponent<NetworkedProp>() : null;
+            if (networkProp != null)
+                return (PrimitiveType)Mathf.Clamp(networkProp.Shape.Value, 0, 5);
+            return primitiveTypes.ContainsKey(item) ? primitiveTypes[item] : PrimitiveType.Cube;
         }
 
         private Vector3 GetPlacementPosition()
@@ -223,13 +265,23 @@ namespace AeroForge
             item.name = primitive.ToString() + " " + (objects.Count + 1);
             item.transform.position = GetPlacementPosition() + new Vector3((objects.Count % 4) * 1.35f, 0f, (objects.Count / 4) * 1.35f);
 
+            Vector3 itemScale = Vector3.one;
             if (primitive == PrimitiveType.Plane)
-                item.transform.localScale = new Vector3(0.12f, 1f, 0.12f);
+                itemScale = new Vector3(0.12f, 1f, 0.12f);
             else if (primitive == PrimitiveType.Quad)
-                item.transform.localScale = new Vector3(1.5f, 1.5f, 1.5f);
-            else
-                item.transform.localScale = Vector3.one;
+                itemScale = new Vector3(1.5f, 1.5f, 1.5f);
 
+            if (IsOnline && NetworkPlayerAvatar.Local != null)
+            {
+                Vector3 networkPosition = item.transform.position;
+                Destroy(item);
+                NetworkPlayerAvatar.Local.RequestCreatePropServerRpc((int)primitive,
+                    networkPosition, Quaternion.identity, itemScale, palette[0]);
+                statusMessage = primitive + " отправлен в общую сцену";
+                return;
+            }
+
+            item.transform.localScale = itemScale;
             Renderer renderer = item.GetComponent<Renderer>();
             if (renderer != null) renderer.material = CreateMaterial(palette[0]);
             objects.Add(item);
@@ -256,13 +308,29 @@ namespace AeroForge
         private void SetSelectedColor(Color color)
         {
             if (selected == null) return;
-            Renderer renderer = selected.GetComponent<Renderer>();
+            NetworkedProp networkProp = selected.GetComponent<NetworkedProp>();
+            if (networkProp != null)
+            {
+                networkProp.RequestSetTintServerRpc(color);
+                return;
+            }
+            Renderer renderer = GetObjectRenderer(selected);
             if (renderer != null) renderer.material.color = color;
         }
 
         private void DuplicateSelected()
         {
             if (selected == null) return;
+            NetworkedProp networkProp = selected.GetComponent<NetworkedProp>();
+            if (networkProp != null && IsOnline && NetworkPlayerAvatar.Local != null)
+            {
+                NetworkPlayerAvatar.Local.RequestCreatePropServerRpc(
+                    (int)GetObjectPrimitive(selected),
+                    selected.transform.position + new Vector3(1.2f, 0f, 1.2f),
+                    selected.transform.rotation, selected.transform.localScale, networkProp.Tint.Value);
+                statusMessage = "Копия отправлена в общую сцену";
+                return;
+            }
             GameObject clone = Instantiate(selected);
             clone.name = selected.name + " Copy";
             clone.transform.position += new Vector3(1.2f, 0f, 1.2f);
@@ -283,6 +351,14 @@ namespace AeroForge
         private void DeleteSelected()
         {
             if (selected == null) return;
+            NetworkedProp networkProp = selected.GetComponent<NetworkedProp>();
+            if (networkProp != null)
+            {
+                networkProp.RequestDeleteServerRpc();
+                selected = null;
+                statusMessage = "Объект удаляется у всех игроков";
+                return;
+            }
             GameObject target = selected;
             objects.Remove(target);
             primitiveTypes.Remove(target);
@@ -294,7 +370,13 @@ namespace AeroForge
         private void ClearScene()
         {
             for (int i = objects.Count - 1; i >= 0; i--)
-                if (objects[i] != null) Destroy(objects[i]);
+            {
+                GameObject item = objects[i];
+                if (item == null) continue;
+                NetworkedProp networkProp = item.GetComponent<NetworkedProp>();
+                if (networkProp != null) networkProp.RequestDeleteServerRpc();
+                else Destroy(item);
+            }
             objects.Clear();
             primitiveTypes.Clear();
             selected = null;
@@ -396,10 +478,10 @@ namespace AeroForge
             foreach (GameObject item in objects)
             {
                 if (item == null) continue;
-                Renderer renderer = item.GetComponent<Renderer>();
+                Renderer renderer = GetObjectRenderer(item);
                 scene.objects.Add(new CreativeObjectData
                 {
-                    primitive = (int)(primitiveTypes.ContainsKey(item) ? primitiveTypes[item] : PrimitiveType.Cube),
+                    primitive = (int)GetObjectPrimitive(item),
                     objectName = item.name,
                     position = item.transform.position,
                     rotation = item.transform.eulerAngles,
@@ -433,6 +515,12 @@ namespace AeroForge
             foreach (CreativeObjectData data in scene.objects)
             {
                 PrimitiveType primitive = (PrimitiveType)Mathf.Clamp(data.primitive, 0, 5);
+                if (IsOnline && NetworkPlayerAvatar.Local != null)
+                {
+                    NetworkPlayerAvatar.Local.RequestCreatePropServerRpc((int)primitive,
+                        data.position, Quaternion.Euler(data.rotation), data.scale, data.color);
+                    continue;
+                }
                 GameObject item = GameObject.CreatePrimitive(primitive);
                 item.name = string.IsNullOrEmpty(data.objectName) ? primitive.ToString() : data.objectName;
                 item.transform.position = data.position;
@@ -515,8 +603,14 @@ namespace AeroForge
             if (selectedBreakable != null && physicsEnabled)
                 GUILayout.Label("Прочность: " + selectedBreakable.Integrity.ToString("0") + "%", smallStyle);
             GUILayout.Space(4f);
-            GUILayout.Label("Название", smallStyle);
-            selected.name = GUILayout.TextField(selected.name);
+            NetworkedProp selectedNetworkProp = selected.GetComponent<NetworkedProp>();
+            if (IsOnline && selectedNetworkProp != null)
+                GUILayout.Label(selected.name, selectedStyle);
+            else
+            {
+                GUILayout.Label("Название", smallStyle);
+                selected.name = GUILayout.TextField(selected.name);
+            }
 
             GUILayout.Space(5f);
             GUILayout.Label("ПОЗИЦИЯ", smallStyle);
@@ -592,7 +686,9 @@ namespace AeroForge
 
             GUILayout.Space(10f);
             GUILayout.Label("ФИЗИКА РАЗРУШЕНИЙ", smallStyle);
-            if (GUILayout.Button(physicsEnabled ? "ОСТАНОВИТЬ ФИЗИКУ" : "▶ ВКЛЮЧИТЬ ФИЗИКУ И РАЗРУШЕНИЯ", buttonStyle))
+            if (IsOnline)
+                GUILayout.Label("Физика и разрушения пока не синхронизируются в сетевой комнате.", smallStyle);
+            else if (GUILayout.Button(physicsEnabled ? "ОСТАНОВИТЬ ФИЗИКУ" : "▶ ВКЛЮЧИТЬ ФИЗИКУ И РАЗРУШЕНИЯ", buttonStyle))
                 TogglePhysics();
 
             GUILayout.Space(8f);
@@ -606,8 +702,16 @@ namespace AeroForge
 
             GUILayout.Space(8f);
             GUILayout.Label(statusMessage, selectedStyle);
+            if (IsOnline)
+            {
+                GUILayout.Label("Сеть: " + NetworkSession.Instance.Status, selectedStyle);
+                GUILayout.Label("Онлайн: " + NetworkSession.Instance.PlayerCount + " игроков. Создание, перемещение и раскраска объектов синхронизируются.", smallStyle);
+                GUILayout.Label("Физика столкновений и разрушений пока не синхронизирована между игроками.", smallStyle);
+                if (GUILayout.Button("ОТКЛЮЧИТЬСЯ ОТ КОМНАТЫ", buttonStyle))
+                    NetworkSession.Instance.Disconnect();
+            }
             GUILayout.Space(8f);
-            GUILayout.Label("Управление:\nЛКМ — выбрать и двигать объект\nПКМ + мышь — вращать камеру\nКолесо — приближение\nСКМ + мышь — панорама\nWASD / стрелки — двигать объект\nR / F — вверх / вниз\nQ / E — вращать\nShift — быстрее\nCtrl + D — дубликат\nDelete — удалить", smallStyle);
+            GUILayout.Label("Управление:\nЛКМ — выбрать и двигать объект\nПКМ + мышь — вращать камеру\nКолесо — приближение\nСКМ + мышь — панорама\nWASD / стрелки — двигать объект\nR / F — вверх / вниз\nQ / E — вращать\nShift — быстрее\nCtrl + D — дубликат\nDelete — удалить\nВ сетевой игре: IJKL — движение игрока, U/O — поворот, T/G — высота", smallStyle);
             GUILayout.EndScrollView();
             GUILayout.EndArea();
 

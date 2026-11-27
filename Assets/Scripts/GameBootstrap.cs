@@ -8,6 +8,9 @@ namespace AeroForge
         private Camera mainCamera;
         private Transform menuPreview;
         private bool gameStarted;
+        private bool showMultiplayerMenu;
+        private string multiplayerAddress = "127.0.0.1";
+        private string multiplayerStatus = "Создай комнату или введи IP хоста";
 
         private GUIStyle titleStyle;
         private GUIStyle labelStyle;
@@ -341,7 +344,7 @@ namespace AeroForge
             GUI.DrawTexture(new Rect(0f, 0f, Screen.width, Screen.height), overlayTexture);
 
             float panelWidth = Mathf.Min(540f, Screen.width - 32f);
-            float panelHeight = Mathf.Min(530f, Screen.height - 32f);
+            float panelHeight = Mathf.Min(620f, Screen.height - 32f);
             Rect panel = new Rect((Screen.width - panelWidth) * 0.5f,
                 (Screen.height - panelHeight) * 0.5f, panelWidth, panelHeight);
             GUI.Box(panel, GUIContent.none, menuPanelStyle);
@@ -366,6 +369,10 @@ namespace AeroForge
                 BeginCreativeEditor();
 
             GUILayout.Space(10f);
+            if (GUILayout.Button("СЕТЕВАЯ ИГРА", menuButtonStyle))
+                showMultiplayerMenu = true;
+
+            GUILayout.Space(10f);
             if (GUILayout.Button("ВЫХОД", menuExitButtonStyle))
                 Application.Quit();
 
@@ -375,11 +382,84 @@ namespace AeroForge
             GUILayout.EndArea();
         }
 
+
+        private void DrawMultiplayerMenu()
+        {
+            EnsureStyles();
+            GUI.DrawTexture(new Rect(0f, 0f, Screen.width, Screen.height), overlayTexture);
+
+            float panelWidth = Mathf.Min(560f, Screen.width - 32f);
+            float panelHeight = Mathf.Min(560f, Screen.height - 32f);
+            Rect panel = new Rect((Screen.width - panelWidth) * 0.5f,
+                (Screen.height - panelHeight) * 0.5f, panelWidth, panelHeight);
+            GUI.Box(panel, GUIContent.none, menuPanelStyle);
+
+            float inset = Mathf.Min(42f, panelWidth * 0.08f);
+            GUILayout.BeginArea(new Rect(panel.x + inset, panel.y + 24f,
+                panel.width - inset * 2f, panel.height - 48f));
+            GUILayout.Space(18f);
+            GUILayout.Label("СЕТЕВАЯ ИГРА", menuTitleStyle, GUILayout.Height(58f));
+            GUILayout.Label("СОЗДАЙ КОМНАТУ ИЛИ ПРИСОЕДИНИСЬ", menuSubtitleStyle,
+                GUILayout.Height(28f));
+            GUILayout.Space(18f);
+            GUILayout.Label("Хост создаёт комнату и сообщает свой IP другим игрокам.",
+                menuBodyStyle, GUILayout.Height(48f));
+
+            if (GUILayout.Button("СОЗДАТЬ КОМНАТУ", menuButtonStyle))
+            {
+                NetworkSession session = NetworkSession.Create(this);
+                if (!session.StartHost(this))
+                    multiplayerStatus = session.Status;
+                else
+                    multiplayerStatus = session.Status;
+            }
+
+            GUILayout.Space(14f);
+            GUILayout.Label("IP-АДРЕС ХОСТА", menuSubtitleStyle, GUILayout.Height(22f));
+            multiplayerAddress = GUILayout.TextField(multiplayerAddress, GUILayout.Height(34f));
+            GUILayout.Space(8f);
+            if (GUILayout.Button("ПОДКЛЮЧИТЬСЯ", menuButtonStyle))
+            {
+                NetworkSession session = NetworkSession.Create(this);
+                if (!session.StartClient(multiplayerAddress, this))
+                    multiplayerStatus = session.Status;
+                else
+                    multiplayerStatus = session.Status;
+            }
+
+            GUILayout.Space(12f);
+            GUILayout.Label(multiplayerStatus, menuBodyStyle, GUILayout.MinHeight(44f));
+            GUILayout.Space(8f);
+            GUILayout.Label("Порт UDP: 7777. В одной сети используй локальный IP хоста.\nДля игры через интернет хосту может понадобиться проброс UDP-порта 7777 на роутере и разрешение в брандмауэре.",
+                hintStyle, GUILayout.MinHeight(58f));
+            GUILayout.FlexibleSpace();
+            if (GUILayout.Button("НАЗАД", menuExitButtonStyle))
+            {
+                showMultiplayerMenu = false;
+                multiplayerStatus = "Создай комнату или введи IP хоста";
+            }
+            GUILayout.EndArea();
+        }
+
+        public void OnNetworkConnected()
+        {
+            multiplayerStatus = NetworkSession.Instance != null
+                ? NetworkSession.Instance.Status : "Подключено";
+            showMultiplayerMenu = false;
+            BeginCreativeEditor();
+        }
+
+        public void OnNetworkConnectionFailed(string message)
+        {
+            multiplayerStatus = message;
+        }
+
         private void OnGUI()
         {
             if (!gameStarted)
             {
-                DrawMainMenu();
+                if (showMultiplayerMenu) DrawMultiplayerMenu();
+                else DrawMainMenu();
                 return;
             }
 
