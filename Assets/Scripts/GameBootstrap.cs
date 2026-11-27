@@ -70,34 +70,92 @@ namespace AeroForge
         {
             RenderSettings.ambientLight = new Color(0.42f, 0.48f, 0.58f);
 
-            GameObject sun = new GameObject("Menu Sun");
-            Light light = sun.AddComponent<Light>();
-            light.type = LightType.Directional;
+            Light light = null;
+            Light[] sceneLights = FindObjectsOfType<Light>();
+            foreach (Light candidate in sceneLights)
+            {
+                if (candidate.type == LightType.Directional)
+                {
+                    light = candidate;
+                    break;
+                }
+            }
+
+            if (light == null)
+            {
+                GameObject sun = new GameObject("AeroForge Sun");
+                light = sun.AddComponent<Light>();
+                light.type = LightType.Directional;
+            }
+
             light.intensity = 1.35f;
             light.color = new Color(1f, 0.91f, 0.79f);
             light.shadows = LightShadows.Soft;
             light.shadowStrength = 0.88f;
             light.shadowBias = 0.045f;
             light.shadowNormalBias = 0.35f;
-            sun.transform.rotation = Quaternion.Euler(38f, -28f, 0f);
+            light.transform.rotation = Quaternion.Euler(38f, -28f, 0f);
             AeroForgeGraphics.ConfigureWorldLighting(light);
 
-            GameObject cameraObject = new GameObject("Main Camera");
-            cameraObject.tag = "MainCamera";
-            mainCamera = cameraObject.AddComponent<Camera>();
+            mainCamera = FindOrCreateMainCamera();
             mainCamera.fieldOfView = 42f;
             mainCamera.nearClipPlane = 0.1f;
             mainCamera.farClipPlane = 500f;
-            mainCamera.clearFlags = CameraClearFlags.Skybox;
-            mainCamera.backgroundColor = new Color(0.34f, 0.54f, 0.73f);
+            // Avoid a magenta fallback when a device cannot compile the optional custom skybox shader.
+            mainCamera.clearFlags = CameraClearFlags.SolidColor;
+            mainCamera.backgroundColor = new Color(0.36f, 0.60f, 0.82f);
             mainCamera.allowHDR = true;
             mainCamera.allowMSAA = true;
-            cameraObject.AddComponent<AudioListener>();
             AeroForgeGraphics.Apply(mainCamera);
-            cameraObject.transform.position = new Vector3(7f, 4.2f, -9.5f);
-            cameraObject.transform.LookAt(Vector3.zero);
+            mainCamera.transform.position = new Vector3(7f, 4.2f, -9.5f);
+            mainCamera.transform.LookAt(Vector3.zero);
 
             CreateMenuPreview();
+        }
+
+        private Camera FindOrCreateMainCamera()
+        {
+            Camera[] cameras = FindObjectsOfType<Camera>();
+            Camera selected = Camera.main;
+            if (selected == null && cameras.Length > 0)
+                selected = cameras[0];
+
+            if (selected == null)
+            {
+                GameObject cameraObject = new GameObject("Main Camera");
+                selected = cameraObject.AddComponent<Camera>();
+            }
+
+            selected.enabled = true;
+            selected.tag = "MainCamera";
+
+            // The scene template may already contain a camera and AudioListener.
+            // Keep only the selected camera/listener active to prevent duplicate rendering/audio.
+            foreach (Camera candidate in cameras)
+            {
+                if (candidate != selected)
+                    candidate.enabled = false;
+            }
+
+            AudioListener[] listeners = FindObjectsOfType<AudioListener>();
+            bool hasListener = false;
+            foreach (AudioListener listener in listeners)
+            {
+                if (listener.gameObject == selected.gameObject && !hasListener)
+                {
+                    listener.enabled = true;
+                    hasListener = true;
+                }
+                else
+                {
+                    listener.enabled = false;
+                }
+            }
+
+            if (!hasListener)
+                selected.gameObject.AddComponent<AudioListener>();
+
+            return selected;
         }
 
         private void CreateMenuPreview()
@@ -275,18 +333,13 @@ namespace AeroForge
         private void SetupGameCamera()
         {
             if (mainCamera == null)
-            {
-                GameObject cameraObject = new GameObject("Main Camera");
-                cameraObject.tag = "MainCamera";
-                mainCamera = cameraObject.AddComponent<Camera>();
-                cameraObject.AddComponent<AudioListener>();
-            }
+                mainCamera = FindOrCreateMainCamera();
 
             mainCamera.fieldOfView = 70f;
             mainCamera.nearClipPlane = 0.1f;
             mainCamera.farClipPlane = 1200f;
-            mainCamera.clearFlags = CameraClearFlags.Skybox;
-            mainCamera.backgroundColor = new Color(0.66f, 0.76f, 0.84f);
+            mainCamera.clearFlags = CameraClearFlags.SolidColor;
+            mainCamera.backgroundColor = new Color(0.36f, 0.60f, 0.82f);
             AeroForgeGraphics.Apply(mainCamera);
 
             ChaseCamera chase = mainCamera.GetComponent<ChaseCamera>();

@@ -6,9 +6,14 @@ namespace AeroForge
     public sealed class CraftController : MonoBehaviour
     {
         [Header("Flight tuning")]
-        [SerializeField] private float controlTorque = 95f;
-        [SerializeField] private float airDrag = 0.018f;
+        [SerializeField] private float controlTorque = 22f;
+        [SerializeField] private float airDrag = 0.025f;
         [SerializeField] private float throttle = 0.72f;
+        [SerializeField] private float engineThrustScale = 0.20f;
+        [SerializeField] private float rotorThrustScale = 0.55f;
+        [SerializeField] private float liftScale = 0.08f;
+        [SerializeField] private float maxSpeedKmh = 650f;
+        [SerializeField] private float maxAngularSpeed = 1.35f;
 
         private Rigidbody body;
         private bool flightEnabled;
@@ -30,6 +35,8 @@ namespace AeroForge
             body.isKinematic = true;
             body.interpolation = RigidbodyInterpolation.Interpolate;
             body.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
+            body.angularDrag = 2.4f;
+            body.maxAngularVelocity = maxAngularSpeed;
         }
 
         public void SetFlightEnabled(bool enabled)
@@ -166,12 +173,14 @@ namespace AeroForge
                 switch (part.Kind)
                 {
                     case PartKind.Engine:
-                        body.AddForceAtPosition(transform.forward * part.Strength * power,
+                        float engineThrust = Mathf.Clamp(part.Strength * engineThrustScale, 0f, 900f);
+                        body.AddForceAtPosition(transform.forward * engineThrust * power,
                             part.transform.position, ForceMode.Force);
                         break;
 
                     case PartKind.Rotor:
-                        body.AddForceAtPosition(transform.up * part.Strength * power,
+                        float rotorThrust = Mathf.Clamp(part.Strength * rotorThrustScale, 0f, 160f);
+                        body.AddForceAtPosition(transform.up * rotorThrust * power,
                             part.transform.position, ForceMode.Force);
                         break;
 
@@ -184,7 +193,7 @@ namespace AeroForge
                             if (liftDirection.sqrMagnitude > 0.001f)
                             {
                                 liftDirection.Normalize();
-                                float lift = 0.5f * 1.225f * speed * speed * part.SurfaceArea * 0.72f;
+                                float lift = 0.5f * 1.225f * speed * speed * part.SurfaceArea * liftScale;
                                 body.AddForceAtPosition(liftDirection * lift,
                                     part.transform.position, ForceMode.Force);
                             }
@@ -202,6 +211,15 @@ namespace AeroForge
             // not a certified or fully realistic flight model.
             Vector3 torque = new Vector3(pitchInput, yawInput * 0.65f, -rollInput) * controlTorque;
             body.AddRelativeTorque(torque, ForceMode.Force);
+
+            // Keep arcade aircraft controllable even with unusually powerful admin parts.
+            float maxSpeed = maxSpeedKmh / 3.6f;
+            if (body.velocity.sqrMagnitude > maxSpeed * maxSpeed)
+                body.velocity = body.velocity.normalized * maxSpeed;
+
+            float maxAngular = maxAngularSpeed;
+            if (body.angularVelocity.sqrMagnitude > maxAngular * maxAngular)
+                body.angularVelocity = body.angularVelocity.normalized * maxAngular;
         }
     }
 }

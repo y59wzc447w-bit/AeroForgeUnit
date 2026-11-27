@@ -1,5 +1,12 @@
 # AeroForge changelog
 
+## v0.3.6 — 2026-11-28
+
+- Tuned aircraft physics: reduced engine and rotor thrust, lowered lift scaling, increased aerodynamic / angular damping, and capped top speed and rotation to prevent extreme acceleration and uncontrolled spinning.
+- Fixed the magenta sky fallback by using a stable solid-color camera background when the optional custom skybox shader cannot be rendered.
+- Reused the existing scene camera and directional light instead of creating duplicates; disabled extra cameras and audio listeners to remove duplicate-listener warnings.
+- Updated public lobby game-version metadata to 0.3.6.
+
 ## v0.3.5 — 2026-11-27
 
 - Fixed the F8 Admin Abuse permission gate so promoted ADMIN players can execute chaos commands; the server still validates their rank.
