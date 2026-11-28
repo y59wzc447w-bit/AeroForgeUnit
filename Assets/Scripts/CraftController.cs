@@ -370,7 +370,20 @@ namespace AeroForge
             float pitchControl = pitchInput * groundControlFactor;
             float rollControl = rollInput * groundControlFactor;
             float yawControl = onLandingGear ? 0f : yawInput * 0.65f;
-            Vector3 torque = new Vector3(pitchControl, yawControl, -rollControl) * controlTorque;
+
+            // Use keyboard input as a desired rotation rate, not as a constant torque.
+            // The feedback controller also damps unwanted rotation when no key is held,
+            // keeping pitch/roll responsive on heavier high-thrust aircraft.
+            Vector3 desiredLocalAngularVelocity = new Vector3(
+                pitchControl * maxAngularSpeed,
+                yawControl * maxAngularSpeed,
+                -rollControl * maxAngularSpeed);
+            Vector3 currentLocalAngularVelocity =
+                transform.InverseTransformDirection(body.angularVelocity);
+            Vector3 angularVelocityError =
+                desiredLocalAngularVelocity - currentLocalAngularVelocity;
+            float controlAuthority = Mathf.Max(1f, body.mass / 8f);
+            Vector3 torque = angularVelocityError * controlTorque * controlAuthority;
             body.AddRelativeTorque(torque, ForceMode.Force);
 
             float maxSpeed = maxSpeedKmh / 3.6f;

@@ -1,5 +1,11 @@
 # AeroForge changelog
 
+## v0.6.10 — 2026-11-28
+
+- Reworked aircraft pitch, roll and yaw input into a rotation-rate controller with active damping, keeping W/S responsive on heavier super-engine and hyper-engine builds.
+- Scaled control authority with aircraft mass so high-thrust upgrades do not make the aircraft difficult to steer.
+- Updated public lobby game-version metadata to 0.6.10.
+
 ## v0.6.9 — 2026-11-28
 
 - Added automatic update checks against the latest stable GitHub release on Windows startup.
