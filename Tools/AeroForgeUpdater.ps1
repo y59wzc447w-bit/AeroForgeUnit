@@ -65,12 +65,12 @@ try {
         throw 'В архиве обновления отсутствует AeroForge.exe.'
     }
 
-    # Copy the new player and all its data. Keep the currently running updater
-    # script in place so Windows never needs to overwrite an executing script.
-    Get-ChildItem -LiteralPath $stageDir -Force | ForEach-Object {
-        if ($_.Name -ne 'AeroForgeUpdater.ps1') {
-            Copy-Item -LiteralPath $_.FullName -Destination $InstallDir -Recurse -Force
-        }
+    # Robocopy merges the player folders into the existing installation and
+    # handles nested Unity Data / Plugins directories reliably.
+    # Keep the currently running updater script so Windows does not overwrite it.
+    & robocopy.exe $stageDir $InstallDir /E /R:2 /W:1 /XF AeroForgeUpdater.ps1 | Out-Null
+    if ($LASTEXITCODE -ge 8) {
+        throw 'Не удалось скопировать файлы новой версии в папку игры.'
     }
 
     if (-not (Test-Path -LiteralPath $ExePath -PathType Leaf)) {

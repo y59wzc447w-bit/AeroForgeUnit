@@ -939,7 +939,7 @@ namespace AeroForge
             EnsureStyles();
             GUI.DrawTexture(new Rect(0f, 0f, Screen.width, Screen.height), overlayTexture);
             float panelWidth = Mathf.Min(620f, Screen.width - 32f);
-            float panelHeight = Mathf.Min(520f, Screen.height - 32f);
+            float panelHeight = Mathf.Min(600f, Screen.height - 32f);
             Rect panel = new Rect((Screen.width - panelWidth) * 0.5f,
                 (Screen.height - panelHeight) * 0.5f, panelWidth, panelHeight);
             GUI.Box(panel, GUIContent.none, menuPanelStyle);
