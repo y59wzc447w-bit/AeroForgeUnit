@@ -1,5 +1,11 @@
 # AeroForge changelog
 
+## v0.6.12 — 2026-11-28
+
+- Expanded all five generated test maps to 3x their previous horizontal size, increasing playable distances and terrain coverage while preserving runway height and the aircraft spawn point.
+- Updated map selection descriptions and public lobby game-version metadata to 0.6.12.
+
+
 ## v0.6.11 — 2026-11-28
 
 - Added smooth keyboard throttle control: hold Left Shift to raise engine / rotor power and Left Ctrl to reduce it down to idle.

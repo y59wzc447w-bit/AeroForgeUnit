@@ -7,6 +7,11 @@ namespace AeroForge
     {
         public const int MapCount = 5;
 
+        // Expand every generated test range horizontally while keeping the runway
+        // height and the aircraft's origin spawn point unchanged.
+        private const float HorizontalMapScale = 3f;
+        private static Transform currentMapRoot;
+
         public static string GetMapName(int map)
         {
             switch (Mathf.Clamp(map, 0, MapCount - 1))
@@ -23,11 +28,11 @@ namespace AeroForge
         {
             switch (Mathf.Clamp(map, 0, MapCount - 1))
             {
-                case 0: return "Классическая взлётная полоса, ангары и учебные ворота";
-                case 1: return "Песчаный полигон с трамплинами, башнями и скоростными воротами";
-                case 2: return "Узкий каньон с каменными стенами и точными воздушными проходами";
-                case 3: return "Городской маршрут между зданиями, дорогами и препятствиями";
-                default: return "Загородная дорога от первого лица: фонари, заборы, дома и дорожное перекрытие";
+                case 0: return "Большой аэродром с длинной взлётной полосой, ангарами и учебными воротами";
+                case 1: return "Обширный песчаный полигон с трамплинами, башнями и дальними скоростными воротами";
+                case 2: return "Протяжённый каньон с высокими каменными стенами и воздушными проходами";
+                case 3: return "Большой городской район с протяжёнными улицами, кварталами и препятствиями";
+                default: return "Длинная загородная трасса: фонари, заборы, дома и большая зона дорожных работ";
             }
         }
 
@@ -52,6 +57,14 @@ namespace AeroForge
         public static void Build(int map)
         {
             int selected = Mathf.Clamp(map, 0, MapCount - 1);
+
+            if (currentMapRoot != null)
+                Object.Destroy(currentMapRoot.gameObject);
+
+            GameObject mapRoot = new GameObject("AeroForge Expanded Test Map");
+            currentMapRoot = mapRoot.transform;
+            currentMapRoot.position = new Vector3(0f, GetLandingSurfaceHeight(selected), 0f);
+
             switch (selected)
             {
                 case 0: BuildAirport(); break;
@@ -60,6 +73,17 @@ namespace AeroForge
                 case 3: BuildCity(); break;
                 default: BuildClosedRoad(); break;
             }
+
+            // Scale X/Z only: keep gravity, obstacle heights and runway elevation
+            // identical, while tripling distances, terrain and obstacle footprints.
+            currentMapRoot.localScale = new Vector3(
+                HorizontalMapScale, 1f, HorizontalMapScale);
+        }
+
+        private static void RegisterMapObject(GameObject mapObject)
+        {
+            if (mapObject != null && currentMapRoot != null)
+                mapObject.transform.SetParent(currentMapRoot, true);
         }
 
         private static void BuildClosedRoad()
@@ -88,6 +112,7 @@ namespace AeroForge
             terrain.transform.position = new Vector3(0f, -0.78f, 108f);
             terrain.transform.localScale = new Vector3(82f, 1f, 140f);
             terrain.GetComponent<Renderer>().sharedMaterial = grass;
+            RegisterMapObject(terrain);
 
             CreateBlock("Closed Road Asphalt", new Vector3(0f, -0.59f, 108f),
                 new Vector3(18f, 0.18f, 252f), asphalt);
@@ -223,6 +248,7 @@ namespace AeroForge
             pole.transform.position = basePosition + new Vector3(0f, 2.15f, 0f);
             pole.transform.localScale = new Vector3(0.13f, 2.15f, 0.13f);
             pole.GetComponent<Renderer>().sharedMaterial = poleMaterial;
+            RegisterMapObject(pole);
             CreateBlock("Street Lamp Arm",
                 basePosition + new Vector3(armDirection * 0.48f, 4.12f, 0f),
                 new Vector3(1.05f, 0.09f, 0.12f), poleMaterial,
@@ -260,11 +286,13 @@ namespace AeroForge
             trunk.transform.position = basePosition + new Vector3(0f, 1.65f, 0f);
             trunk.transform.localScale = new Vector3(0.42f, 1.65f, 0.42f);
             trunk.GetComponent<Renderer>().sharedMaterial = trunkMaterial;
+            RegisterMapObject(trunk);
             GameObject crown = GameObject.CreatePrimitive(PrimitiveType.Sphere);
             crown.name = "Roadside Tree Crown";
             crown.transform.position = basePosition + new Vector3(0f, 4f, 0f);
             crown.transform.localScale = new Vector3(3.3f, 3.8f, 3.2f);
             crown.GetComponent<Renderer>().sharedMaterial = leavesMaterial;
+            RegisterMapObject(crown);
         }
 
         private static void CreateRoadCone(Vector3 basePosition, Material orange, Material white)
@@ -274,16 +302,19 @@ namespace AeroForge
             coneBase.transform.position = basePosition + new Vector3(0f, 0.07f, 0f);
             coneBase.transform.localScale = new Vector3(0.72f, 0.07f, 0.72f);
             coneBase.GetComponent<Renderer>().sharedMaterial = orange;
+            RegisterMapObject(coneBase);
             GameObject cone = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
             cone.name = "Orange Traffic Cone";
             cone.transform.position = basePosition + new Vector3(0f, 0.48f, 0f);
             cone.transform.localScale = new Vector3(0.2f, 0.4f, 0.2f);
             cone.GetComponent<Renderer>().sharedMaterial = orange;
+            RegisterMapObject(cone);
             GameObject band = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
             band.name = "Traffic Cone Reflective Band";
             band.transform.position = basePosition + new Vector3(0f, 0.53f, 0f);
             band.transform.localScale = new Vector3(0.205f, 0.075f, 0.205f);
             band.GetComponent<Renderer>().sharedMaterial = white;
+            RegisterMapObject(band);
         }
 
         private static void CreateWaterBarrier(Vector3 position, Material blue, Material white)
@@ -315,6 +346,7 @@ namespace AeroForge
             collider.size = new Vector3(17f, 8f, 2.5f);
             TestRangeCheckpoint checkpoint = trigger.AddComponent<TestRangeCheckpoint>();
             checkpoint.Initialize(checkpointId);
+            RegisterMapObject(trigger);
         }
 
         private static void BuildAirport()
@@ -443,6 +475,7 @@ namespace AeroForge
             ground.transform.position = new Vector3(0f, -0.62f, 35f);
             ground.transform.localScale = new Vector3(halfExtent * 0.2f, 1f, halfExtent * 0.3f);
             ground.GetComponent<Renderer>().sharedMaterial = material;
+            RegisterMapObject(ground);
         }
 
         private static void CreateBlock(string name, Vector3 position, Vector3 scale,
@@ -457,6 +490,7 @@ namespace AeroForge
             Renderer renderer = block.GetComponent<Renderer>();
             if (renderer != null && material != null)
                 renderer.sharedMaterial = material;
+            RegisterMapObject(block);
         }
 
         private static void CreateLight(Vector3 position, Material material)
@@ -468,6 +502,7 @@ namespace AeroForge
             light.GetComponent<Renderer>().sharedMaterial = material;
             Collider collider = light.GetComponent<Collider>();
             if (collider != null) Object.Destroy(collider);
+            RegisterMapObject(light);
         }
 
         private static void CreateGate(Vector3 position, int checkpointId,
@@ -491,6 +526,7 @@ namespace AeroForge
             collider.size = new Vector3(width, height, 2f);
             TestRangeCheckpoint checkpoint = trigger.AddComponent<TestRangeCheckpoint>();
             checkpoint.Initialize(checkpointId);
+            RegisterMapObject(trigger);
         }
     }
 }
