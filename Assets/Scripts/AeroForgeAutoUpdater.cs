@@ -199,17 +199,30 @@ namespace AeroForge
                 }
 
                 archiveBytes = request.downloadHandler.data;
+                WriteUpdaterLog("Downloaded v" + LatestVersion + " archive (" +
+                    archiveBytes.Length + " bytes).");
             }
 
             string installDirectory = Directory.GetParent(Application.dataPath).FullName;
             string executablePath = Path.Combine(installDirectory, "AeroForge.exe");
-            string updaterScriptPath = Path.Combine(installDirectory,
+            string versionedUpdaterPath = Path.Combine(installDirectory,
                 "AeroForgeUpdater-v" + Application.version + ".ps1");
+            string legacyUpdaterPath = Path.Combine(installDirectory, "AeroForgeUpdater.ps1");
+            string updaterScriptPath = versionedUpdaterPath;
+
+            // Builds released before v0.6.13 only shipped the unversioned script.
+            // Keep them upgradeable; the next package installs the versioned script.
+            if (!File.Exists(updaterScriptPath) && File.Exists(legacyUpdaterPath))
+            {
+                updaterScriptPath = legacyUpdaterPath;
+                WriteUpdaterLog("Using legacy updater script for game v" + Application.version + ".");
+            }
 
             if (!File.Exists(executablePath) || !File.Exists(updaterScriptPath))
             {
-                StatusMessage = "Автообновление включено с v" + Application.version +
-                    ". Эту версию нужно один раз установить вручную.";
+                StatusMessage = "В этой установке нет совместимого установщика. Один раз установи ZIP вручную.";
+                WriteUpdaterLog("Updater script missing. Checked: " + versionedUpdaterPath +
+                    " and " + legacyUpdaterPath);
                 IsDownloading = false;
                 yield break;
             }
@@ -239,18 +252,40 @@ namespace AeroForge
                     CreateNoWindow = true
                 };
 
+                WriteUpdaterLog("Launching PowerShell updater: " + updaterScriptPath);
                 Process updaterProcess = Process.Start(startInfo);
                 if (updaterProcess == null)
                     throw new InvalidOperationException("Не удалось запустить установщик обновления.");
 
+                WriteUpdaterLog("PowerShell updater started. PID=" + updaterProcess.Id);
                 StatusMessage = "Обновление скачано. Закрываю игру и устанавливаю файлы...";
                 IsDownloading = false;
                 Application.Quit();
             }
             catch (Exception exception)
             {
+                WriteUpdaterLog("Failed to start installer: " + exception);
                 StatusMessage = "Не удалось запустить установку: " + exception.Message;
                 IsDownloading = false;
+            }
+        }
+
+
+        private static void WriteUpdaterLog(string message)
+        {
+            try
+            {
+                string directory = Path.Combine(
+                    Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                    "AeroForge");
+                Directory.CreateDirectory(directory);
+                string path = Path.Combine(directory, "Updater.log");
+                File.AppendAllText(path, "[" + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") +
+                    "] " + message + Environment.NewLine);
+            }
+            catch
+            {
+                // Diagnostics must never block the game or an update.
             }
         }
 

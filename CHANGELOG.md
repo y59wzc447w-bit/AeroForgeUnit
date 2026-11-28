@@ -1,5 +1,11 @@
 # AeroForge changelog
 
+## v0.6.15 — 2026-11-28
+
+- Restored auto-update compatibility for installations that only contain the legacy unversioned PowerShell updater script.
+- Added updater diagnostics to %LOCALAPPDATA%\\AeroForge\\Updater.log, including download and installer-launch events.
+
+
 ## v0.6.14 — 2026-11-28
 
 - Improved the default Trainer's takeoff performance with larger wing surfaces and a higher baseline lift coefficient.
