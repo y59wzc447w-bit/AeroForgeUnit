@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace AeroForge
@@ -16,6 +17,7 @@ namespace AeroForge
         [SerializeField] private float maxAngularSpeed = 0.8f;
         [SerializeField] private float maxAltitudeMeters = 20000f;
 
+        private readonly List<CraftPart> aircraftParts = new List<CraftPart>();
         private Rigidbody body;
         private bool flightEnabled;
         private float pitchInput;
@@ -27,11 +29,12 @@ namespace AeroForge
         public bool FlightEnabled => flightEnabled;
         public float SpeedKmh => body == null ? 0f : body.velocity.magnitude * 3.6f;
         public float Altitude => transform.position.y;
+        public int AttachedPartCount => GetAttachedParts().Count;
 
         private void Awake()
         {
             body = GetComponent<Rigidbody>();
-            body.mass = 12f;
+            body.mass = 5f;
             body.useGravity = true;
             body.isKinematic = true;
             body.interpolation = RigidbodyInterpolation.Interpolate;
@@ -40,15 +43,51 @@ namespace AeroForge
             body.maxAngularVelocity = maxAngularSpeed;
         }
 
+        public void RegisterPart(CraftPart part)
+        {
+            if (part != null && !aircraftParts.Contains(part))
+                aircraftParts.Add(part);
+        }
+
+        public void UnregisterPart(CraftPart part)
+        {
+            if (part != null)
+                aircraftParts.Remove(part);
+        }
+
+        private List<CraftPart> GetAttachedParts()
+        {
+            for (int i = aircraftParts.Count - 1; i >= 0; i--)
+            {
+                CraftPart part = aircraftParts[i];
+                if (part == null || part.IsDetached)
+                    aircraftParts.RemoveAt(i);
+            }
+            return aircraftParts;
+        }
+
         public void SetFlightEnabled(bool enabled)
         {
+            List<CraftPart> parts = GetAttachedParts();
+            if (!enabled)
+            {
+                foreach (CraftPart part in parts)
+                    part.SetFlightEnabled(false);
+            }
+
             flightEnabled = enabled;
             body.isKinematic = !enabled;
             body.useGravity = enabled;
+
             if (!enabled)
             {
                 body.velocity = Vector3.zero;
                 body.angularVelocity = Vector3.zero;
+            }
+            else
+            {
+                foreach (CraftPart part in parts)
+                    part.SetFlightEnabled(true);
             }
         }
 
@@ -57,6 +96,9 @@ namespace AeroForge
             SetFlightEnabled(false);
             body.position = position;
             body.rotation = Quaternion.identity;
+
+            foreach (CraftPart part in GetAttachedParts())
+                part.ResetAttachedPosition();
         }
 
         private void Update()
@@ -76,36 +118,40 @@ namespace AeroForge
             reducePower = Input.GetKey(KeyCode.LeftControl);
         }
 
-
         private void OnCollisionEnter(Collision collision)
         {
-            if (!flightEnabled || collision.contactCount == 0) return;
+            HandleCollision(null, collision);
+        }
+
+        public void HandleModuleCollision(CraftPart part, Collision collision)
+        {
+            HandleCollision(part, collision);
+        }
+
+        public void HandleStructuralJointBreak(CraftPart part)
+        {
+            if (part == null || part.IsDetached) return;
+            DetachDamagedPart(part, part.transform.position, Vector3.zero);
+        }
+
+        private void HandleCollision(CraftPart directPart, Collision collision)
+        {
+            if (!flightEnabled || collision == null || collision.contactCount == 0) return;
 
             float impactSpeed = collision.relativeVelocity.magnitude;
-            if (impactSpeed < 4f) return;
-
-            float damage = Mathf.Pow(impactSpeed - 4f, 2f) * 1.65f
-                         + collision.impulse.magnitude * 0.045f;
-            if (damage < 8f) return;
+            if (impactSpeed < 2.2f) return;
 
             ContactPoint hit = collision.GetContact(0);
-            CraftPart struckPart = null;
+            float damage = Mathf.Pow(Mathf.Max(0f, impactSpeed - 3.2f), 2f) * 1.65f
+                         + collision.impulse.magnitude * 0.045f;
 
-            for (int i = 0; i < collision.contactCount; i++)
-            {
-                Collider ownCollider = collision.GetContact(i).thisCollider;
-                if (ownCollider == null) continue;
-                struckPart = ownCollider.GetComponentInParent<CraftPart>();
-                if (struckPart != null) break;
-            }
-
-            if (struckPart == null)
+            CraftPart struckPart = directPart;
+            if (struckPart == null || struckPart.IsDetached)
             {
                 float nearestDistance = float.MaxValue;
-                CraftPart[] parts = GetComponentsInChildren<CraftPart>();
-                foreach (CraftPart part in parts)
+                foreach (CraftPart part in GetAttachedParts())
                 {
-                    if (part.IsDetached) continue;
+                    if (part == null || part.IsDetached) continue;
                     float distance = Vector3.Distance(part.transform.position, hit.point);
                     if (distance < nearestDistance)
                     {
@@ -115,72 +161,99 @@ namespace AeroForge
                 }
             }
 
-            // Deform the nearest visible mesh section even before optional aircraft modules
-            // have been installed; the default fuselage and nose are soft-body surfaces too.
-            SoftBodyDeformer nearestSoftBody = null;
-            float nearestSoftBodyDistance = float.MaxValue;
-            SoftBodyDeformer[] softBodies = GetComponentsInChildren<SoftBodyDeformer>();
-            foreach (SoftBodyDeformer softBody in softBodies)
-            {
-                if (softBody == null || !softBody.isActiveAndEnabled) continue;
-                float distance = Vector3.Distance(softBody.transform.position, hit.point);
-                if (distance < nearestSoftBodyDistance)
-                {
-                    nearestSoftBodyDistance = distance;
-                    nearestSoftBody = softBody;
-                }
-            }
+            SoftBodyDeformer nearestSoftBody = FindNearestSoftBody(directPart, hit.point);
             if (nearestSoftBody != null)
-                nearestSoftBody.ApplyImpact(hit.point, collision.impulse, damage);
+                nearestSoftBody.ApplyImpact(hit.point, collision.impulse, Mathf.Max(5f, damage));
 
-            // The basic fuselage still deforms when no optional CraftPart exists.
-            if (struckPart == null || struckPart.IsDetached) return;
+            if (struckPart == null || struckPart.IsDetached || damage < 8f) return;
 
             float remaining = struckPart.ApplyDamage(damage);
             Renderer renderer = struckPart.GetComponent<Renderer>();
             if (renderer != null)
             {
                 Color original = renderer.material.color;
-                float health = struckPart.MaxIntegrity <= 0f
-                    ? 0f : remaining / struckPart.MaxIntegrity;
-                renderer.material.color = Color.Lerp(new Color(0.18f, 0.10f, 0.08f), original, health);
+                renderer.material.color = Color.Lerp(
+                    new Color(0.12f, 0.055f, 0.035f), original, struckPart.Integrity01);
             }
 
             if (remaining <= 0f)
                 DetachDamagedPart(struckPart, hit.point, collision.impulse);
         }
 
+        private SoftBodyDeformer FindNearestSoftBody(CraftPart directPart, Vector3 hitPoint)
+        {
+            SoftBodyDeformer nearest = null;
+            float nearestDistance = float.MaxValue;
+
+            if (directPart != null)
+            {
+                SoftBodyDeformer[] local = directPart.GetComponentsInChildren<SoftBodyDeformer>();
+                foreach (SoftBodyDeformer candidate in local)
+                {
+                    if (candidate == null) continue;
+                    float distance = Vector3.Distance(candidate.transform.position, hitPoint);
+                    if (distance < nearestDistance)
+                    {
+                        nearestDistance = distance;
+                        nearest = candidate;
+                    }
+                }
+                if (nearest != null) return nearest;
+            }
+
+            SoftBodyDeformer[] hullSurfaces = GetComponentsInChildren<SoftBodyDeformer>();
+            foreach (SoftBodyDeformer candidate in hullSurfaces)
+            {
+                if (candidate == null) continue;
+                float distance = Vector3.Distance(candidate.transform.position, hitPoint);
+                if (distance < nearestDistance)
+                {
+                    nearestDistance = distance;
+                    nearest = candidate;
+                }
+            }
+
+            foreach (CraftPart part in GetAttachedParts())
+            {
+                SoftBodyDeformer[] moduleSurfaces = part.GetComponentsInChildren<SoftBodyDeformer>();
+                foreach (SoftBodyDeformer candidate in moduleSurfaces)
+                {
+                    if (candidate == null) continue;
+                    float distance = Vector3.Distance(candidate.transform.position, hitPoint);
+                    if (distance < nearestDistance)
+                    {
+                        nearestDistance = distance;
+                        nearest = candidate;
+                    }
+                }
+            }
+
+            return nearest;
+        }
+
         private void DetachDamagedPart(CraftPart part, Vector3 hitPoint, Vector3 impactImpulse)
         {
             if (part == null || part.IsDetached) return;
-            part.MarkDetached();
 
-            Transform partTransform = part.transform;
-            partTransform.SetParent(null, true);
+            Rigidbody detachedBody = part.DetachFromCraft();
+            if (detachedBody == null) return;
 
-            if (part.GetComponent<Collider>() == null)
-                part.gameObject.AddComponent<BoxCollider>();
-
-            Rigidbody debrisBody = part.gameObject.AddComponent<Rigidbody>();
-            debrisBody.mass = Mathf.Clamp(part.PartMass, 0.12f, 18f);
-            debrisBody.useGravity = true;
-            debrisBody.interpolation = RigidbodyInterpolation.Interpolate;
-            debrisBody.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
-            debrisBody.velocity = body.GetPointVelocity(hitPoint);
+            detachedBody.velocity = body.GetPointVelocity(hitPoint);
+            detachedBody.angularVelocity = body.angularVelocity;
+            detachedBody.AddForce(impactImpulse * 0.12f, ForceMode.Impulse);
+            detachedBody.AddTorque(Random.insideUnitSphere * 1.2f, ForceMode.Impulse);
 
             BreakableProp breakable = part.GetComponent<BreakableProp>();
-            if (breakable == null) breakable = part.gameObject.AddComponent<BreakableProp>();
+            if (breakable == null)
+                breakable = part.gameObject.AddComponent<BreakableProp>();
             breakable.ActivatePhysics();
-
-            debrisBody.AddForce(impactImpulse * 0.28f, ForceMode.Impulse);
-            debrisBody.AddTorque(Random.insideUnitSphere * 2.5f, ForceMode.Impulse);
         }
 
         private void FixedUpdate()
         {
             if (!flightEnabled) return;
 
-            CraftPart[] parts = GetComponentsInChildren<CraftPart>();
+            List<CraftPart> parts = GetAttachedParts();
             float power = throttle;
             if (boost) power = 1f;
             if (reducePower) power = 0.35f;
@@ -198,6 +271,8 @@ namespace AeroForge
 
             foreach (CraftPart part in parts)
             {
+                if (part == null || part.IsDetached) continue;
+
                 switch (part.Kind)
                 {
                     case PartKind.Engine:
@@ -232,16 +307,11 @@ namespace AeroForge
             }
 
             if (hasWings && speed > 2f)
-            {
                 body.AddForce(-body.velocity * speed * airDrag, ForceMode.Force);
-            }
 
-            // Arcade-friendly-control response. It is intentionally simplified,
-            // not a certified or fully realistic flight model.
             Vector3 torque = new Vector3(pitchInput, yawInput * 0.65f, -rollInput) * controlTorque;
             body.AddRelativeTorque(torque, ForceMode.Force);
 
-            // Keep arcade aircraft controllable even with unusually powerful admin parts.
             float maxSpeed = maxSpeedKmh / 3.6f;
             if (body.velocity.sqrMagnitude > maxSpeed * maxSpeed)
                 body.velocity = body.velocity.normalized * maxSpeed;
@@ -250,7 +320,6 @@ namespace AeroForge
             if (body.angularVelocity.sqrMagnitude > maxAngular * maxAngular)
                 body.angularVelocity = body.angularVelocity.normalized * maxAngular;
 
-            // Prevent runaway vertical acceleration from sending the craft outside the test world.
             Vector3 safePosition = body.position;
             if (safePosition.y > maxAltitudeMeters)
             {

@@ -1,5 +1,16 @@
 # AeroForge changelog
 
+## v0.4.0 — 2026-11-28
+
+- Added separate rigidbodies for aircraft modules, connected to the fuselage by breakable FixedJoints.
+- Collision damage now weakens structural joint force and torque limits; critically damaged wings, engines, rotors, batteries and tail sections can detach as independent physics objects.
+- Detached modules inherit aircraft point velocity and angular velocity, then continue colliding, deforming and breaking as debris.
+- Flight input, propulsion and lift now use only attached modules; resetting the aircraft returns still-attached modules to their assembly positions.
+- Design saving and clearing now track attached modules separately from detached debris.
+- Bumped the multiplayer protocol to 4 and public lobby version to 0.4.0. Aircraft physics and structural damage are still local and are not replicated between clients.
+
+ AeroForge changelog
+
 ## v0.3.9 — 2026-11-28
 
 - Improved Soft Body by tessellating simple meshes so collision dents are local and clearly visible instead of only moving a few corner vertices.

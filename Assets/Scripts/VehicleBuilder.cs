@@ -34,6 +34,7 @@ namespace AeroForge
         };
 
         private Transform craftRoot;
+        private Transform modulesRoot;
         private Rigidbody craftBody;
         private CraftController controller;
         private Material wingMaterial;
@@ -52,7 +53,20 @@ namespace AeroForge
 
         public CraftController Controller => controller;
         public Transform CraftRoot => craftRoot;
-        public int PartCount => partObjects.Count;
+        public int PartCount
+        {
+            get
+            {
+                int count = 0;
+                foreach (GameObject item in partObjects)
+                {
+                    if (item == null) continue;
+                    CraftPart part = item.GetComponent<CraftPart>();
+                    if (part != null && !part.IsDetached) count++;
+                }
+                return count;
+            }
+        }
 
         public void Initialize()
         {
@@ -91,6 +105,11 @@ namespace AeroForge
             collider.height = 3.1f;
             collider.center = new Vector3(0f, 0f, -0.05f);
             controller = root.AddComponent<CraftController>();
+
+            GameObject modulesGroup = new GameObject("Aircraft Modules");
+            modulesRoot = modulesGroup.transform;
+            modulesRoot.position = Vector3.zero;
+            modulesRoot.rotation = Quaternion.identity;
 
             GameObject fuselage = GameObject.CreatePrimitive(PrimitiveType.Cube);
             fuselage.name = "Fuselage";
@@ -245,8 +264,14 @@ namespace AeroForge
             GameObject part = GameObject.CreatePrimitive(primitive);
             part.name = string.IsNullOrEmpty(customName)
                 ? DisplayPartName(kind, strength, area) : customName;
-            part.transform.SetParent(craftRoot, false);
-            part.transform.localPosition = localPosition;
+            if (modulesRoot == null)
+            {
+                GameObject modulesGroup = new GameObject("Aircraft Modules");
+                modulesRoot = modulesGroup.transform;
+            }
+            part.transform.SetParent(modulesRoot, false);
+            part.transform.position = craftRoot.TransformPoint(localPosition);
+            part.transform.rotation = craftRoot.rotation;
             part.transform.localScale = localScale;
             part.AddComponent<SoftBodyDeformer>();
             Renderer partRenderer = part.GetComponent<Renderer>();
@@ -260,6 +285,8 @@ namespace AeroForge
             module.PartMass = mass;
             module.MaxIntegrity = Mathf.Clamp(70f + mass * 24f, 75f, 155f);
             module.Integrity = module.MaxIntegrity;
+            module.AttachTo(craftBody, controller);
+            controller.RegisterPart(module);
             partObjects.Add(part);
 
             if (kind == PartKind.Rotor)
@@ -304,10 +331,10 @@ namespace AeroForge
         private void UpdateMass()
         {
             if (craftBody == null) return;
-            float total = 5f;
-            CraftPart[] parts = craftRoot.GetComponentsInChildren<CraftPart>();
-            foreach (CraftPart part in parts) total += part.PartMass;
-            craftBody.mass = Mathf.Max(5f, total);
+
+            // Every aircraft module owns its own Rigidbody. The fuselage body is
+            // therefore only the central mass and connected joints add the modules.
+            craftBody.mass = 5f;
         }
 
         public void ClearParts()
@@ -317,6 +344,9 @@ namespace AeroForge
             {
                 if (partObjects[i] != null)
                 {
+                    CraftPart part = partObjects[i].GetComponent<CraftPart>();
+                    if (part != null && controller != null)
+                        controller.UnregisterPart(part);
                     partObjects[i].SetActive(false);
                     Destroy(partObjects[i]);
                 }
@@ -329,12 +359,16 @@ namespace AeroForge
         public void SaveDesign()
         {
             CraftSnapshot snapshot = new CraftSnapshot();
-            foreach (CraftPart part in craftRoot.GetComponentsInChildren<CraftPart>())
+            foreach (GameObject item in partObjects)
             {
+                if (item == null) continue;
+                CraftPart part = item.GetComponent<CraftPart>();
+                if (part == null || part.IsDetached) continue;
+
                 snapshot.parts.Add(new PartSnapshot
                 {
                     kind = part.Kind,
-                    position = part.transform.localPosition,
+                    position = craftRoot.InverseTransformPoint(part.transform.position),
                     scale = part.transform.localScale,
                     strength = part.Strength,
                     area = part.SurfaceArea,

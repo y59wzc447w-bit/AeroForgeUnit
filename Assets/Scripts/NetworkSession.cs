@@ -24,7 +24,7 @@ namespace AeroForge
         private const int MaxPlayers = 8;
         private const string RelayCodeKey = "RelayJoinCode";
         private const string VersionKey = "GameVersion";
-        private const string GameVersion = "0.3.9";
+        private const string GameVersion = "0.4.0";
         private const float LobbyHeartbeatSeconds = 15f;
 
         public static NetworkSession Instance { get; private set; }
@@ -102,7 +102,7 @@ namespace AeroForge
                 NetworkTransport = transport,
                 PlayerPrefab = playerPrefab,
                 TickRate = 30,
-                ProtocolVersion = 3,
+                ProtocolVersion = 4,
                 ConnectionApproval = false,
                 ForceSamePrefabs = false
             };
