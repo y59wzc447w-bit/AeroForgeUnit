@@ -914,7 +914,7 @@ namespace AeroForge
                 GUILayout.Label("Q / E — рыскание     Shift — полный газ", hintStyle);
                 GUILayout.Label("Ctrl — уменьшить тягу", hintStyle);
             }
-            constructorScroll = GUILayout.EndScrollView();
+            GUILayout.EndScrollView();
             GUILayout.EndArea();
             if (!flying) DrawAdminItemQuickbar();
             GUI.Box(new Rect(Screen.width - 244f, 18f, 226f, 82f), GUIContent.none, menuPanelStyle);
