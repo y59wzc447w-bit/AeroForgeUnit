@@ -1,5 +1,12 @@
 # AeroForge changelog
 
+## v0.6.16 — 2026-11-28
+
+- Rebalanced the stock Trainer around its centre of mass: moved the main wing aft and placed the two engines symmetrically under the wing to prevent a strong nose-up pitching moment during takeoff.
+- Automatically rebuilds the exact stock Trainer layout saved by v0.6.14; custom aircraft designs are not migrated.
+- Updated public lobby game-version metadata to 0.6.16.
+
+
 ## v0.6.15 — 2026-11-28
 
 - Restored auto-update compatibility for installations that only contain the legacy unversioned PowerShell updater script.
