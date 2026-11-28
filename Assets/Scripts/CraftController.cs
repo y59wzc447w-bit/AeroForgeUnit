@@ -7,12 +7,12 @@ namespace AeroForge
     public sealed class CraftController : MonoBehaviour
     {
         [Header("Flight tuning")]
-        [SerializeField] private float controlTorque = 32f;
+        [SerializeField] private float controlTorque = 18f;
         [SerializeField, Range(0f, 1f)] private float throttle = 1f;
         [SerializeField] private float throttleChangeRate = 0.45f;
         [SerializeField] private float engineThrustScale = 0.48f;
         [SerializeField] private float rotorThrustScale = 1.15f;
-        [SerializeField] private float liftScale = 1f;
+        [SerializeField] private float liftScale = 0.15f;
         [SerializeField] private float gliderLaunchSpeed = 22f;
 
         [Header("Aerodynamics")]
@@ -23,21 +23,31 @@ namespace AeroForge
         [SerializeField] private float wingStallAngle = 15f;
         [SerializeField] private float wingPostStallCoefficient = 0.35f;
         [SerializeField] private float wingProfileDragCoefficient = 0.012f;
-        [SerializeField] private float aerodynamicAngularDamping = 0.012f;
+        [SerializeField] private float aerodynamicAngularDamping = 0.004f;
+
+        private const float MaximumSafeCoordinate = 100000f;
+        private const float MaximumSafeSpeed = 350f;
+        private const float MaximumSafeAngularSpeed = 20f;
+        private const float MaximumWingLiftPerSideG = 3f;
 
         private readonly List<CraftPart> aircraftParts = new List<CraftPart>();
         private Rigidbody body;
         private bool flightEnabled;
+        private Vector3 lastSafePosition;
+        private Quaternion lastSafeRotation = Quaternion.identity;
+        private bool hasSafePose;
         private float pitchInput;
         private float rollInput;
         private float yawInput;
 
 
         public bool FlightEnabled => flightEnabled;
-        public float SpeedKmh => body == null ? 0f : body.velocity.magnitude * 3.6f;
+        public float SpeedKmh => body == null || !IsFinite(body.velocity)
+            ? 0f : body.velocity.magnitude * 3.6f;
         public int ThrottlePercent => Mathf.RoundToInt(Mathf.Clamp01(throttle) * 100f);
         public float CurrentLiftForce { get; private set; }
-        public float Altitude => transform.position.y;
+        public float Altitude => body == null || !IsFinite(body.position.y)
+            ? 0f : body.position.y;
         public int AttachedPartCount => GetAttachedParts().Count;
 
         private void Awake()
@@ -51,7 +61,13 @@ namespace AeroForge
             // Do not use Unity's strong global angular drag as an auto-stabilizer.
             // Rotational damping is calculated from airspeed in FixedUpdate instead.
             body.angularDrag = 0f;
-            body.maxAngularVelocity = 20f;
+            body.maxAngularVelocity = MaximumSafeAngularSpeed;
+            if (IsSafeWorldPosition(body.position) && IsFinite(body.rotation))
+            {
+                lastSafePosition = body.position;
+                lastSafeRotation = body.rotation;
+                hasSafePose = true;
+            }
         }
 
         public void RegisterPart(CraftPart part)
@@ -86,6 +102,9 @@ namespace AeroForge
                     part.SetFlightEnabled(false);
             }
 
+            if (enabled && (!IsSafeWorldPosition(body.position) || !IsFinite(body.rotation)))
+                RecoverFromInvalidPhysicsState();
+
             flightEnabled = enabled;
             body.isKinematic = !enabled;
             body.useGravity = enabled;
@@ -119,8 +138,13 @@ namespace AeroForge
         public void ResetCraft(Vector3 position)
         {
             SetFlightEnabled(false);
-            body.position = position;
+            body.position = IsSafeWorldPosition(position) ? position : Vector3.up * 2f;
             body.rotation = Quaternion.identity;
+            body.velocity = Vector3.zero;
+            body.angularVelocity = Vector3.zero;
+            lastSafePosition = body.position;
+            lastSafeRotation = body.rotation;
+            hasSafePose = true;
 
             foreach (CraftPart part in GetAttachedParts())
                 part.ResetAttachedPosition();
@@ -286,6 +310,89 @@ namespace AeroForge
             breakable.ActivatePhysics();
         }
 
+        private static bool IsFinite(float value)
+        {
+            return !float.IsNaN(value) && !float.IsInfinity(value);
+        }
+
+        private static bool IsFinite(Vector3 value)
+        {
+            return IsFinite(value.x) && IsFinite(value.y) && IsFinite(value.z);
+        }
+
+        private static bool IsFinite(Quaternion value)
+        {
+            return IsFinite(value.x) && IsFinite(value.y) &&
+                   IsFinite(value.z) && IsFinite(value.w);
+        }
+
+        private static bool IsSafeWorldPosition(Vector3 position)
+        {
+            return IsFinite(position) &&
+                   Mathf.Abs(position.x) <= MaximumSafeCoordinate &&
+                   Mathf.Abs(position.y) <= MaximumSafeCoordinate &&
+                   Mathf.Abs(position.z) <= MaximumSafeCoordinate;
+        }
+
+        private bool EnsureValidPhysicsState()
+        {
+            if (!IsSafeWorldPosition(body.position) || !IsFinite(body.rotation) ||
+                !IsFinite(body.velocity) || !IsFinite(body.angularVelocity))
+            {
+                RecoverFromInvalidPhysicsState();
+                return false;
+            }
+
+            float speed = body.velocity.magnitude;
+            float angularSpeed = body.angularVelocity.magnitude;
+            if (!IsFinite(speed) || !IsFinite(angularSpeed))
+            {
+                RecoverFromInvalidPhysicsState();
+                return false;
+            }
+
+            if (speed > MaximumSafeSpeed)
+                body.velocity = Vector3.ClampMagnitude(body.velocity, MaximumSafeSpeed);
+            if (angularSpeed > MaximumSafeAngularSpeed)
+                body.angularVelocity = Vector3.ClampMagnitude(
+                    body.angularVelocity, MaximumSafeAngularSpeed);
+
+            return true;
+        }
+
+        private void StoreSafePoseIfValid()
+        {
+            if (!IsSafeWorldPosition(body.position) || !IsFinite(body.rotation))
+                return;
+
+            lastSafePosition = body.position;
+            lastSafeRotation = body.rotation;
+            hasSafePose = true;
+        }
+
+        private void RecoverFromInvalidPhysicsState()
+        {
+            Vector3 recoveryPosition = hasSafePose &&
+                IsSafeWorldPosition(lastSafePosition)
+                ? lastSafePosition : Vector3.up * 2f;
+            Quaternion recoveryRotation = hasSafePose && IsFinite(lastSafeRotation)
+                ? lastSafeRotation : Quaternion.identity;
+
+            body.position = recoveryPosition;
+            body.rotation = recoveryRotation;
+            body.velocity = Vector3.zero;
+            body.angularVelocity = Vector3.zero;
+            body.Sleep();
+            body.WakeUp();
+            CurrentLiftForce = 0f;
+
+            lastSafePosition = recoveryPosition;
+            lastSafeRotation = recoveryRotation;
+            hasSafePose = true;
+            Debug.LogWarning("AeroForge: invalid aircraft physics state detected; " +
+                "restored the last safe pose and cleared invalid velocity.");
+        }
+
         private static bool IsHorizontalLiftingSurface(CraftPart part)
         {
             if (part == null) return false;
@@ -300,13 +407,19 @@ namespace AeroForge
         {
             if (!flightEnabled) return;
 
+            if (!EnsureValidPhysicsState())
+                return;
+
+            StoreSafePoseIfValid();
             CurrentLiftForce = 0f;
             List<CraftPart> parts = GetAttachedParts();
             float power = Mathf.Clamp01(throttle);
             Vector3 velocity = body.velocity;
             float speed = velocity.magnitude;
             float airDensity = AeroForgeAtmosphere.GetAirDensity(body.worldCenterOfMass.y);
-            float dynamicPressure = 0.5f * airDensity * speed * speed;
+            if (!IsFinite(airDensity) || airDensity <= 0f)
+                airDensity = AeroForgeAtmosphere.SeaLevelAirDensity;
+            float dynamicPressure = Mathf.Min(0.5f * airDensity * speed * speed, 75000f);
             Vector3 dragDirection = speed > 0.01f ? -velocity / speed : Vector3.zero;
             float totalAircraftMass = Mathf.Max(5f, body.mass);
 
@@ -351,11 +464,12 @@ namespace AeroForge
                         // airspeed caused by aircraft rotation, not only forward translation.
                         Vector3 surfaceVelocity = body.GetPointVelocity(part.transform.position);
                         float surfaceSpeed = surfaceVelocity.magnitude;
-                        if (surfaceSpeed < 1f)
+                        if (!IsFinite(surfaceVelocity) || !IsFinite(surfaceSpeed) ||
+                            surfaceSpeed < 1f || surfaceSpeed > MaximumSafeSpeed)
                             break;
 
-                        float surfaceDynamicPressure = 0.5f * airDensity *
-                            surfaceSpeed * surfaceSpeed;
+                        float surfaceDynamicPressure = Mathf.Min(
+                            0.5f * airDensity * surfaceSpeed * surfaceSpeed, 75000f);
                         Vector3 surfaceDragDirection = -surfaceVelocity / surfaceSpeed;
                         Vector3 localAirVelocity =
                             part.transform.InverseTransformDirection(surfaceVelocity);
@@ -385,25 +499,41 @@ namespace AeroForge
                         if (liftDirection.sqrMagnitude > 0.001f)
                         {
                             liftDirection.Normalize();
-                            float lift = surfaceDynamicPressure * part.SurfaceArea *
+                            float lift = surfaceDynamicPressure *
+                                Mathf.Clamp(part.SurfaceArea, 0.01f, 20f) *
                                 liftCoefficient * liftScale;
-                            body.AddForceAtPosition(liftDirection * lift,
-                                part.transform.position, ForceMode.Force);
-                            CurrentLiftForce += lift;
+                            float perWingLimit = Mathf.Max(50f,
+                                totalAircraftMass * Physics.gravity.magnitude *
+                                MaximumWingLiftPerSideG);
+                            lift = Mathf.Clamp(lift, -perWingLimit, perWingLimit);
+
+                            Vector3 liftForce = liftDirection * lift;
+                            if (IsFinite(liftForce))
+                            {
+                                body.AddForceAtPosition(liftForce,
+                                    part.transform.position, ForceMode.Force);
+                                CurrentLiftForce += Mathf.Max(0f,
+                                    Vector3.Dot(liftForce, Vector3.up));
+                            }
 
                             // Profile drag and lift-induced drag both rise with angle of
                             // attack; the stall adds a substantial drag penalty.
                             float profileCd = wingProfileDragCoefficient +
                                 0.08f * angleOfAttack * angleOfAttack +
                                 0.18f * stallBlend;
-                            float profileDrag = surfaceDynamicPressure *
-                                part.SurfaceArea * profileCd;
-                            float inducedDrag = surfaceDynamicPressure > 0.01f
-                                ? lift * lift / (surfaceDynamicPressure * part.SurfaceArea *
-                                    Mathf.PI * 5.5f * 0.8f)
+                            float profileDrag = Mathf.Min(50000f,
+                                surfaceDynamicPressure *
+                                Mathf.Clamp(part.SurfaceArea, 0.01f, 20f) * profileCd);
+                            float inducedDenominator = surfaceDynamicPressure *
+                                Mathf.Max(0.1f, part.SurfaceArea) *
+                                Mathf.PI * 5.5f * 0.8f;
+                            float inducedDrag = inducedDenominator > 0.01f
+                                ? Mathf.Min(50000f, lift * lift / inducedDenominator)
                                 : 0f;
-                            body.AddForce(surfaceDragDirection * (profileDrag + inducedDrag),
-                                ForceMode.Force);
+                            Vector3 dragForce = surfaceDragDirection *
+                                (profileDrag + inducedDrag);
+                            if (IsFinite(dragForce))
+                                body.AddForce(dragForce, ForceMode.Force);
                         }
                         break;
                     }
@@ -414,9 +544,11 @@ namespace AeroForge
             // now reaches its speed by balancing thrust and drag, not by a speed clamp.
             if (speed > 0.5f)
             {
-                float fuselageDrag = dynamicPressure * fuselageReferenceArea *
-                    fuselageDragCoefficient;
-                body.AddForce(dragDirection * fuselageDrag, ForceMode.Force);
+                float fuselageDrag = Mathf.Min(50000f,
+                    dynamicPressure * fuselageReferenceArea * fuselageDragCoefficient);
+                Vector3 fuselageDragForce = dragDirection * fuselageDrag;
+                if (IsFinite(fuselageDragForce))
+                    body.AddForce(fuselageDragForce, ForceMode.Force);
             }
 
             AircraftLandingGear landingGear = GetComponent<AircraftLandingGear>();
@@ -424,7 +556,7 @@ namespace AeroForge
 
             // Fixed-wing control authority depends on airflow. Rotorcraft retain control
             // at hover because rotor thrust can rotate the craft without forward airspeed.
-            float controlAuthority = Mathf.Clamp(dynamicPressure / 250f, 0f, 1.5f);
+            float controlAuthority = Mathf.Clamp(dynamicPressure / 600f, 0f, 1.1f);
             if (hasRotor)
                 controlAuthority = Mathf.Max(controlAuthority, 0.75f);
 
@@ -433,7 +565,7 @@ namespace AeroForge
             float yawControl = onLandingGear ? 0f : yawInput;
 
             Vector3 control = new Vector3(pitchControl, yawControl, -rollControl);
-            float massAuthority = Mathf.Clamp(totalAircraftMass / 8f, 0.5f, 3f);
+            float massAuthority = Mathf.Clamp(totalAircraftMass / 20f, 0.5f, 1.5f);
             if (control.sqrMagnitude > 0.001f && controlAuthority > 0.001f)
             {
                 body.AddRelativeTorque(control * controlTorque *

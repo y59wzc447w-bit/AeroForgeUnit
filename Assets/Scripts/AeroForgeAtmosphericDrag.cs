@@ -73,16 +73,44 @@ namespace AeroForge
             if (body == null || body.isKinematic) return;
 
             Vector3 velocity = body.velocity;
+            if (!IsFinite(velocity) || !IsFinite(body.position))
+            {
+                body.velocity = Vector3.zero;
+                body.angularVelocity = Vector3.zero;
+                if (!IsFinite(body.position))
+                    body.position = Vector3.up * 2f;
+                return;
+            }
+
             float speed = velocity.magnitude;
-            if (speed < 0.25f) return;
+            if (!IsFinite(speed) || speed < 0.25f) return;
+            if (speed > 350f)
+            {
+                velocity = Vector3.ClampMagnitude(velocity, 350f);
+                body.velocity = velocity;
+                speed = velocity.magnitude;
+            }
 
             float projectedArea = GetProjectedArea(velocity / speed);
             if (projectedArea <= 0.001f) return;
 
             float density = AeroForgeAtmosphere.GetAirDensity(body.worldCenterOfMass.y);
-            float dragForce = 0.5f * density * dragCoefficient *
-                projectedArea * speed * speed;
-            body.AddForce(-velocity / speed * dragForce, ForceMode.Force);
+            if (!IsFinite(density) || density <= 0f) return;
+            float dragForce = Mathf.Min(50000f, 0.5f * density * dragCoefficient *
+                projectedArea * speed * speed);
+            Vector3 force = -velocity / speed * dragForce;
+            if (IsFinite(force))
+                body.AddForce(force, ForceMode.Force);
+        }
+
+        private static bool IsFinite(float value)
+        {
+            return !float.IsNaN(value) && !float.IsInfinity(value);
+        }
+
+        private static bool IsFinite(Vector3 value)
+        {
+            return IsFinite(value.x) && IsFinite(value.y) && IsFinite(value.z);
         }
 
         private float GetProjectedArea(Vector3 direction)

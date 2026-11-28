@@ -1,5 +1,13 @@
 # AeroForge changelog
 
+## v0.6.22 — 2026-11-29
+
+- Added aircraft Rigidbody finite-value checks and recovery to the last safe pose if a crash or force calculation produces NaN/Infinity coordinates or velocity.
+- Sanitized atmospheric density inputs so invalid altitude cannot propagate NaN into aerodynamic forces.
+- Capped extreme aerodynamic forces and debris drag, and limited runaway linear/angular velocities before they destabilize the simulation.
+- Reduced default trainer lift scaling and control torque to avoid excessive lift/roll acceleration at high airspeed.
+- Flight HUD lift diagnostic now reports the upward component of wing lift rather than summing signed force magnitudes.
+
 ## v0.6.21 — 2026-11-29
 
 - Fixed Windows PowerShell 5.1 updater parsing on non-English Windows locales by ensuring the installer script is UTF-8 with a byte-order mark (BOM).
