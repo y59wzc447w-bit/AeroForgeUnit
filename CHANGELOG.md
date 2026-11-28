@@ -1,5 +1,14 @@
 # AeroForge changelog
 
+## v0.6.1 — 2026-11-28
+
+- Added the Closed Road map inspired by the supplied motorcycle POV reference.
+- Built a long two-lane asphalt road with edge lines, dashed centre markings, raised curbs and segmented sidewalks.
+- Added roadside wire fences, repeating streetlights, trees, detached houses and garden structures.
+- Added a roadworks slalom with orange traffic cones, warning signs and blue water-filled safety barriers.
+- Added five timed road checkpoints and a low, wide-angle chase camera on this map.
+- Updated public lobby game-version metadata to 0.6.1.
+
 ## v0.6.0 — 2026-11-28
 
 - Added four procedural flight test maps: Airport, Desert, Canyon and City.

@@ -346,7 +346,7 @@ namespace AeroForge
             if (mainCamera == null)
                 mainCamera = FindOrCreateMainCamera();
 
-            mainCamera.fieldOfView = 70f;
+            mainCamera.fieldOfView = selectedTestMap == 4 ? 84f : 70f;
             mainCamera.nearClipPlane = 0.1f;
             mainCamera.farClipPlane = 1200f;
             mainCamera.clearFlags = CameraClearFlags.SolidColor;
@@ -356,7 +356,14 @@ namespace AeroForge
             ChaseCamera chase = mainCamera.GetComponent<ChaseCamera>();
             if (chase == null) chase = mainCamera.gameObject.AddComponent<ChaseCamera>();
             chase.Target = builder.CraftRoot;
-            mainCamera.transform.position = new Vector3(0f, 7f, -13f);
+            chase.LocalOffset = selectedTestMap == 4
+                ? new Vector3(0f, 1.7f, -6.2f)
+                : new Vector3(0f, 4.5f, -11f);
+            chase.LookHeight = selectedTestMap == 4 ? 0.65f : 0.4f;
+            chase.FollowSmoothness = selectedTestMap == 4 ? 8f : 5f;
+            mainCamera.transform.position = selectedTestMap == 4
+                ? new Vector3(0f, 4f, -7f)
+                : new Vector3(0f, 7f, -13f);
             mainCamera.transform.LookAt(builder.CraftRoot.position);
         }
 

@@ -5,7 +5,7 @@ namespace AeroForge
     /// <summary>Procedural flight test maps with collision obstacles and timed checkpoints.</summary>
     public static class TestRangeMapBuilder
     {
-        public const int MapCount = 4;
+        public const int MapCount = 5;
 
         public static string GetMapName(int map)
         {
@@ -14,7 +14,8 @@ namespace AeroForge
                 case 0: return "АЭРОДРОМ";
                 case 1: return "ПУСТЫНЯ";
                 case 2: return "КАНЬОН";
-                default: return "ГОРОД";
+                case 3: return "ГОРОД";
+                default: return "ЗАКРЫТАЯ ТРАССА";
             }
         }
 
@@ -25,7 +26,8 @@ namespace AeroForge
                 case 0: return "Классическая взлётная полоса, ангары и учебные ворота";
                 case 1: return "Песчаный полигон с трамплинами, башнями и скоростными воротами";
                 case 2: return "Узкий каньон с каменными стенами и точными воздушными проходами";
-                default: return "Городской маршрут между зданиями, дорогами и препятствиями";
+                case 3: return "Городской маршрут между зданиями, дорогами и препятствиями";
+                default: return "Загородная дорога от первого лица: фонари, заборы, дома и дорожное перекрытие";
             }
         }
 
@@ -42,8 +44,264 @@ namespace AeroForge
                 case 0: BuildAirport(); break;
                 case 1: BuildDesert(); break;
                 case 2: BuildCanyon(); break;
-                default: BuildCity(); break;
+                case 3: BuildCity(); break;
+                default: BuildClosedRoad(); break;
             }
+        }
+
+        private static void BuildClosedRoad()
+        {
+            Material grass = AeroForgeMaterials.CreateGrass(new Vector2(90f, 90f));
+            Material asphalt = AeroForgeMaterials.CreateAsphalt(new Vector2(8f, 120f));
+            Material sidewalk = AeroForgeMaterials.Create(new Color(0.43f, 0.46f, 0.48f), 0.02f, 0.25f);
+            Material curb = AeroForgeMaterials.Create(new Color(0.72f, 0.74f, 0.75f), 0.02f, 0.32f);
+            Material white = AeroForgeMaterials.Create(new Color(0.92f, 0.94f, 0.93f), 0.04f, 0.38f);
+            Material fenceMetal = AeroForgeMaterials.Create(new Color(0.42f, 0.49f, 0.53f), 0.72f, 0.54f);
+            Material lampMetal = AeroForgeMaterials.Create(new Color(0.19f, 0.23f, 0.27f), 0.78f, 0.6f);
+            Material lampGlow = AeroForgeMaterials.CreateEmissive(new Color(0.92f, 0.94f, 1f), 1.6f);
+            Material blueBarrier = AeroForgeMaterials.Create(new Color(0.035f, 0.25f, 0.82f), 0.08f, 0.42f);
+            Material barrierWhite = AeroForgeMaterials.Create(new Color(0.9f, 0.93f, 0.94f), 0.04f, 0.32f);
+            Material coneOrange = AeroForgeMaterials.Create(new Color(1f, 0.25f, 0.035f), 0.02f, 0.28f);
+            Material houseWall = AeroForgeMaterials.Create(new Color(0.66f, 0.62f, 0.52f), 0.02f, 0.38f);
+            Material houseWallCool = AeroForgeMaterials.Create(new Color(0.48f, 0.57f, 0.61f), 0.04f, 0.38f);
+            Material roof = AeroForgeMaterials.Create(new Color(0.22f, 0.25f, 0.29f), 0.08f, 0.42f);
+            Material window = AeroForgeMaterials.Create(new Color(0.12f, 0.24f, 0.31f), 0.55f, 0.72f);
+            Material treeTrunk = AeroForgeMaterials.Create(new Color(0.27f, 0.17f, 0.1f), 0f, 0.18f);
+            Material treeLeaves = AeroForgeMaterials.Create(new Color(0.15f, 0.35f, 0.16f), 0f, 0.22f);
+            Material roadSign = AeroForgeMaterials.Create(new Color(1f, 0.45f, 0.03f), 0.02f, 0.25f);
+
+            GameObject terrain = GameObject.CreatePrimitive(PrimitiveType.Plane);
+            terrain.name = "Closed Road Green Verge";
+            terrain.transform.position = new Vector3(0f, -0.78f, 108f);
+            terrain.transform.localScale = new Vector3(82f, 1f, 140f);
+            terrain.GetComponent<Renderer>().sharedMaterial = grass;
+
+            CreateBlock("Closed Road Asphalt", new Vector3(0f, -0.59f, 108f),
+                new Vector3(18f, 0.18f, 252f), asphalt);
+            for (int side = -1; side <= 1; side += 2)
+            {
+                float x = side * 9.18f;
+                CreateBlock("Raised Concrete Curb", new Vector3(x, -0.37f, 108f),
+                    new Vector3(0.24f, 0.22f, 252f), curb);
+                float sidewalkX = side * 10.85f;
+                for (int i = 0; i < 42; i++)
+                {
+                    float z = -14f + i * 6f;
+                    CreateBlock("Paved Sidewalk Slab", new Vector3(sidewalkX, -0.49f, z),
+                        new Vector3(3.05f, 0.13f, 5.86f), i % 2 == 0 ? sidewalk : curb);
+                }
+                CreateBlock("Road Edge Marking", new Vector3(side * 8.38f, -0.478f, 108f),
+                    new Vector3(0.18f, 0.025f, 246f), white);
+            }
+
+            for (int i = 0; i < 31; i++)
+            {
+                float z = -5f + i * 8f;
+                CreateBlock("Dashed Centre Line", new Vector3(0f, -0.477f, z),
+                    new Vector3(0.17f, 0.026f, 4.1f), white);
+            }
+            for (int i = 0; i < 7; i++)
+            {
+                float z = 143f + i * 3f;
+                CreateBlock("Roadwork Diagonal Paint", new Vector3(-3.4f + i * 0.95f, -0.474f, z),
+                    new Vector3(0.16f, 0.024f, 2.2f), white,
+                    Quaternion.Euler(0f, 27f, 0f));
+            }
+
+            // Chain-link perimeter: steel posts, horizontal wires and vertical mesh.
+            for (int side = -1; side <= 1; side += 2)
+            {
+                float x = side * 17.2f;
+                for (int panel = 0; panel < 31; panel++)
+                {
+                    float z = -8f + panel * 8f;
+                    CreateBlock("Chain Fence Post", new Vector3(x, 1.1f, z),
+                        new Vector3(0.11f, 2.2f, 0.11f), fenceMetal);
+                    for (int row = 0; row < 4; row++)
+                    {
+                        CreateBlock("Chain Fence Horizontal Wire",
+                            new Vector3(x, 0.28f + row * 0.58f, z + 4f),
+                            new Vector3(0.035f, 0.035f, 7.95f), fenceMetal);
+                    }
+                    for (int wire = 1; wire <= 3; wire++)
+                    {
+                        CreateBlock("Chain Fence Mesh Wire",
+                            new Vector3(x, 0.8f, z + wire * 2f),
+                            new Vector3(0.025f, 1.35f, 0.025f), fenceMetal);
+                    }
+                }
+                CreateBlock("Chain Fence End Post", new Vector3(x, 1.1f, 240f),
+                    new Vector3(0.11f, 2.2f, 0.11f), fenceMetal);
+            }
+
+            for (int i = 0; i < 10; i++)
+            {
+                float z = 4f + i * 24f;
+                CreateStreetLamp(new Vector3(-10f, -0.36f, z), -1, lampMetal, lampGlow);
+                CreateStreetLamp(new Vector3(10f, -0.36f, z + 10f), 1, lampMetal, lampGlow);
+            }
+
+            CreateRoadHouse(new Vector3(23f, -0.48f, 26f), houseWall, roof, window);
+            CreateRoadHouse(new Vector3(26f, -0.48f, 79f), houseWallCool, roof, window);
+            CreateRoadHouse(new Vector3(23f, -0.48f, 135f), houseWall, roof, window);
+            CreateRoadHouse(new Vector3(28f, -0.48f, 197f), houseWallCool, roof, window);
+            CreateBlock("Garden Shed", new Vector3(-24f, 1.2f, 82f),
+                new Vector3(5.5f, 2.4f, 6f), houseWallCool);
+            CreateBlock("Garden Shed Roof", new Vector3(-24f, 2.55f, 82f),
+                new Vector3(6.1f, 0.3f, 6.5f), roof);
+
+            for (int i = 0; i < 20; i++)
+            {
+                float z = 3f + i * 11.5f;
+                CreateRoadTree(new Vector3(-23f - (i % 3) * 2f, -0.55f, z), treeTrunk, treeLeaves);
+                if (i % 2 == 0)
+                    CreateRoadTree(new Vector3(32f + (i % 3) * 1.5f, -0.55f, z + 5f),
+                        treeTrunk, treeLeaves);
+            }
+
+            Vector3[] conePositions =
+            {
+                new Vector3(-5.4f, -0.48f, 151f),
+                new Vector3(-2.7f, -0.48f, 158f),
+                new Vector3(0.2f, -0.48f, 165f),
+                new Vector3(3.1f, -0.48f, 172f),
+                new Vector3(5.4f, -0.48f, 179f),
+                new Vector3(-5.5f, -0.48f, 188f)
+            };
+            foreach (Vector3 cone in conePositions)
+                CreateRoadCone(cone, coneOrange, barrierWhite);
+
+            // Blue water-filled barriers partly close the right side, leaving a left lane route.
+            for (int i = 0; i < 5; i++)
+            {
+                Vector3 position = new Vector3(3.2f + i * 1.35f, -0.05f, 190f + (i % 2) * 1.8f);
+                CreateWaterBarrier(position, blueBarrier, barrierWhite);
+            }
+            for (int i = 0; i < 3; i++)
+            {
+                Vector3 position = new Vector3(7.5f + i * 1.15f, -0.05f, 203f);
+                CreateWaterBarrier(position, blueBarrier, barrierWhite);
+            }
+
+            CreateRoadWarningSign(new Vector3(-8.1f, -0.35f, 145f), roadSign, white, lampMetal);
+            CreateRoadWarningSign(new Vector3(8.2f, -0.35f, 151f), roadSign, white, lampMetal);
+            CreateBlock("Work Zone Caution Base", new Vector3(-1.9f, 0.18f, 210f),
+                new Vector3(5.2f, 0.3f, 0.45f), lampMetal);
+            for (int i = 0; i < 6; i++)
+            {
+                CreateBlock("Work Zone Caution Stripe",
+                    new Vector3(-4.05f + i * 0.86f, 0.43f, 210f),
+                    new Vector3(0.42f, 0.2f, 0.12f), roadSign,
+                    Quaternion.Euler(0f, 0f, -25f));
+            }
+
+            CreateRoadCheckpoint(1, 23f);
+            CreateRoadCheckpoint(2, 67f);
+            CreateRoadCheckpoint(3, 112f);
+            CreateRoadCheckpoint(4, 151f);
+            CreateRoadCheckpoint(5, 194f);
+        }
+
+        private static void CreateStreetLamp(Vector3 basePosition, int armDirection,
+            Material poleMaterial, Material lightMaterial)
+        {
+            GameObject pole = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+            pole.name = "Roadside Street Lamp Pole";
+            pole.transform.position = basePosition + new Vector3(0f, 2.15f, 0f);
+            pole.transform.localScale = new Vector3(0.13f, 2.15f, 0.13f);
+            pole.GetComponent<Renderer>().sharedMaterial = poleMaterial;
+            CreateBlock("Street Lamp Arm",
+                basePosition + new Vector3(armDirection * 0.48f, 4.12f, 0f),
+                new Vector3(1.05f, 0.09f, 0.12f), poleMaterial,
+                Quaternion.Euler(0f, 0f, -armDirection * 8f));
+            CreateBlock("Street Lamp Head",
+                basePosition + new Vector3(armDirection * 0.95f, 4.02f, 0f),
+                new Vector3(0.42f, 0.12f, 0.26f), lightMaterial);
+        }
+
+        private static void CreateRoadHouse(Vector3 basePosition, Material wall,
+            Material roofMaterial, Material windowMaterial)
+        {
+            CreateBlock("Roadside House", basePosition + new Vector3(0f, 2.05f, 0f),
+                new Vector3(9f, 4.1f, 10.5f), wall);
+            CreateBlock("House Roof Left", basePosition + new Vector3(-2.2f, 4.55f, 0f),
+                new Vector3(5.1f, 0.42f, 11.1f), roofMaterial, Quaternion.Euler(0f, 0f, -28f));
+            CreateBlock("House Roof Right", basePosition + new Vector3(2.2f, 4.55f, 0f),
+                new Vector3(5.1f, 0.42f, 11.1f), roofMaterial, Quaternion.Euler(0f, 0f, 28f));
+            for (int side = -1; side <= 1; side += 2)
+            {
+                CreateBlock("House Window", basePosition + new Vector3(side * 2.35f, 2.55f, -5.28f),
+                    new Vector3(1.55f, 1.25f, 0.08f), windowMaterial);
+                CreateBlock("House Window", basePosition + new Vector3(side * 2.35f, 2.55f, 5.28f),
+                    new Vector3(1.55f, 1.25f, 0.08f), windowMaterial);
+            }
+            CreateBlock("House Door", basePosition + new Vector3(0f, 1.25f, -5.3f),
+                new Vector3(1.05f, 2.5f, 0.1f), roofMaterial);
+        }
+
+        private static void CreateRoadTree(Vector3 basePosition, Material trunkMaterial,
+            Material leavesMaterial)
+        {
+            GameObject trunk = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+            trunk.name = "Roadside Tree Trunk";
+            trunk.transform.position = basePosition + new Vector3(0f, 1.65f, 0f);
+            trunk.transform.localScale = new Vector3(0.42f, 1.65f, 0.42f);
+            trunk.GetComponent<Renderer>().sharedMaterial = trunkMaterial;
+            GameObject crown = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+            crown.name = "Roadside Tree Crown";
+            crown.transform.position = basePosition + new Vector3(0f, 4f, 0f);
+            crown.transform.localScale = new Vector3(3.3f, 3.8f, 3.2f);
+            crown.GetComponent<Renderer>().sharedMaterial = leavesMaterial;
+        }
+
+        private static void CreateRoadCone(Vector3 basePosition, Material orange, Material white)
+        {
+            GameObject coneBase = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+            coneBase.name = "Roadwork Cone Base";
+            coneBase.transform.position = basePosition + new Vector3(0f, 0.07f, 0f);
+            coneBase.transform.localScale = new Vector3(0.72f, 0.07f, 0.72f);
+            coneBase.GetComponent<Renderer>().sharedMaterial = orange;
+            GameObject cone = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+            cone.name = "Orange Traffic Cone";
+            cone.transform.position = basePosition + new Vector3(0f, 0.48f, 0f);
+            cone.transform.localScale = new Vector3(0.2f, 0.4f, 0.2f);
+            cone.GetComponent<Renderer>().sharedMaterial = orange;
+            GameObject band = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+            band.name = "Traffic Cone Reflective Band";
+            band.transform.position = basePosition + new Vector3(0f, 0.53f, 0f);
+            band.transform.localScale = new Vector3(0.205f, 0.075f, 0.205f);
+            band.GetComponent<Renderer>().sharedMaterial = white;
+        }
+
+        private static void CreateWaterBarrier(Vector3 position, Material blue, Material white)
+        {
+            CreateBlock("Blue Water Filled Road Barrier", position + new Vector3(0f, 0.52f, 0f),
+                new Vector3(2.25f, 1.05f, 0.88f), blue);
+            CreateBlock("Barrier Reflective White Stripe", position + new Vector3(0f, 0.85f, -0.45f),
+                new Vector3(1.35f, 0.22f, 0.035f), white);
+        }
+
+        private static void CreateRoadWarningSign(Vector3 basePosition, Material orange,
+            Material white, Material postMaterial)
+        {
+            CreateBlock("Roadworks Sign Post", basePosition + new Vector3(0f, 1.05f, 0f),
+                new Vector3(0.09f, 2.1f, 0.09f), postMaterial);
+            CreateBlock("Orange Roadworks Warning Sign", basePosition + new Vector3(0f, 2f, 0f),
+                new Vector3(0.95f, 0.8f, 0.14f), orange, Quaternion.Euler(0f, 0f, 45f));
+            CreateBlock("Roadworks Sign Reflective Stripe",
+                basePosition + new Vector3(0f, 2f, -0.085f),
+                new Vector3(0.82f, 0.12f, 0.03f), white, Quaternion.Euler(0f, 0f, 45f));
+        }
+
+        private static void CreateRoadCheckpoint(int checkpointId, float z)
+        {
+            GameObject trigger = new GameObject("Road Checkpoint " + checkpointId);
+            trigger.transform.position = new Vector3(0f, 3.8f, z);
+            BoxCollider collider = trigger.AddComponent<BoxCollider>();
+            collider.isTrigger = true;
+            collider.size = new Vector3(17f, 8f, 2.5f);
+            TestRangeCheckpoint checkpoint = trigger.AddComponent<TestRangeCheckpoint>();
+            checkpoint.Initialize(checkpointId);
         }
 
         private static void BuildAirport()
