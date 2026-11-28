@@ -67,7 +67,8 @@ jobs:
         shell: bash
         run: |
           test -f Tools/AeroForgeUpdater.ps1
-          cp Tools/AeroForgeUpdater.ps1 build/StandaloneWindows64/AeroForgeUpdater.ps1
+          sudo cp Tools/AeroForgeUpdater.ps1 build/StandaloneWindows64/AeroForgeUpdater.ps1
+          sudo chmod 644 build/StandaloneWindows64/AeroForgeUpdater.ps1
 
       - name: Package Windows player
         shell: bash
