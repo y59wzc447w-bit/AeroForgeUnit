@@ -58,6 +58,10 @@ namespace AeroForge
         private int engineIndex;
         private int wingBuilds;
         private CraftPart selectedPart;
+        private float landingSurfaceHeight = -0.39f;
+
+        public AircraftLandingGear LandingGear =>
+            craftRoot != null ? craftRoot.GetComponent<AircraftLandingGear>() : null;
 
         public CraftController Controller => controller;
         public CraftPart SelectedPart => selectedPart;
@@ -110,8 +114,9 @@ namespace AeroForge
             }
         }
 
-        public void Initialize()
+        public void Initialize(float runwaySurfaceHeight = -0.39f)
         {
+            landingSurfaceHeight = runwaySurfaceHeight;
             CreateMaterials();
             CreateCraftRoot();
 
@@ -149,7 +154,9 @@ namespace AeroForge
         private void CreateCraftRoot()
         {
             GameObject root = new GameObject("PLAYER CRAFT");
-            root.transform.position = new Vector3(0f, 2.2f, 0f);
+            // Main tyre centre is 0.80 m below the fuselage origin.
+            // Start the aircraft with its wheels resting on the selected runway.
+            root.transform.position = new Vector3(0f, landingSurfaceHeight + 0.915f, 0f);
             craftRoot = root.transform;
 
             craftBody = root.AddComponent<Rigidbody>();
@@ -169,6 +176,9 @@ namespace AeroForge
             AeroForgeModelFactory.CreateFuselage(craftRoot, fuselageMaterial, wingMaterial,
                 glassMaterial, detailMaterial, rubberMaterial, navRedMaterial,
                 navGreenMaterial, whiteLightMaterial);
+
+            AircraftLandingGear landingGear = root.AddComponent<AircraftLandingGear>();
+            landingGear.Initialize(detailMaterial, rubberMaterial);
         }
 
         public bool AddWingPair()
@@ -627,7 +637,7 @@ namespace AeroForge
         public void ResetCraft()
         {
             if (controller == null) return;
-            controller.ResetCraft(new Vector3(0f, 2.2f, 0f));
+            controller.ResetCraft(new Vector3(0f, landingSurfaceHeight + 0.915f, 0f));
         }
     }
 }

@@ -1,5 +1,13 @@
 # AeroForge changelog
 
+## v0.6.6 — 2026-11-28
+
+- Added functional tricycle landing gear with three WheelColliders, spring-damper suspension and tyre friction.
+- Added steerable nose wheel (Q/E), wheel braking (Space), animated wheel meshes, brake discs, hub fasteners and moving suspension struts.
+- Aircraft now spawns at the selected map's runway height with the tyres positioned on the surface.
+- Ground steering replaces airborne yaw torque while the aircraft is rolling; pitch and roll control engage as speed builds.
+- Added a landing-gear contact counter to the flight HUD and updated the multiplayer version metadata.
+
 ## v0.6.5 — 2026-11-28
 
 - Replaced the blocky aircraft fuselage with a smoothed procedural shell, cockpit glazing, radome, service hatches, landing gear, wheels and navigation lights.

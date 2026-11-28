@@ -36,6 +36,19 @@ namespace AeroForge
             return 5;
         }
 
+        /// <summary>Top of the flat strip where the aircraft is initially parked.</summary>
+        public static float GetLandingSurfaceHeight(int map)
+        {
+            switch (Mathf.Clamp(map, 0, MapCount - 1))
+            {
+                case 0: return -0.39f; // Airport runway
+                case 1: return -0.39f; // Desert test strip
+                case 2: return -0.41f; // Canyon floor
+                case 3: return -0.43f; // City boulevard
+                default: return -0.50f; // Closed road
+            }
+        }
+
         public static void Build(int map)
         {
             int selected = Mathf.Clamp(map, 0, MapCount - 1);

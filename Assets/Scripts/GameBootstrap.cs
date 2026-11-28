@@ -237,7 +237,7 @@ namespace AeroForge
             TestRangeMapBuilder.Build(selectedTestMap);
             GameObject builderObject = new GameObject("Vehicle Builder");
             builder = builderObject.AddComponent<VehicleBuilder>();
-            builder.Initialize();
+            builder.Initialize(TestRangeMapBuilder.GetLandingSurfaceHeight(selectedTestMap));
             SetupGameCamera();
         }
 
@@ -1146,7 +1146,7 @@ namespace AeroForge
             CraftController craft = builder.Controller;
             bool flying = craft.FlightEnabled;
 
-            float hudHeight = flying ? 310f : Mathf.Min(Screen.height - 36f, 760f);
+            float hudHeight = flying ? 350f : Mathf.Min(Screen.height - 36f, 760f);
             GUI.Box(new Rect(18f, 18f, 326f, hudHeight), GUIContent.none, menuPanelStyle);
             GUILayout.BeginArea(new Rect(34f, 28f, 294f, hudHeight - 22f));
             constructorScroll = GUILayout.BeginScrollView(constructorScroll);
@@ -1227,6 +1227,10 @@ namespace AeroForge
                 GUILayout.Label(craft.SpeedKmh.ToString("0") + "  км/ч", menuTitleStyle, GUILayout.Height(48f));
                 GUILayout.Label("ВЫСОТА  " + craft.Altitude.ToString("0.0") + " м", labelStyle);
                 GUILayout.Label("МОДУЛЕЙ  " + builder.PartCount + "  •  ДВИГАТЕЛИ / КРЫЛЬЯ", hintStyle);
+                AircraftLandingGear gear = builder.LandingGear;
+                if (gear != null)
+                    GUILayout.Label("КОЛЁСА: " + gear.GroundedWheelCount + "/3  •  " +
+                        (gear.IsGrounded ? "КОНТАКТ С ПОЛОСОЙ" : "В ВОЗДУХЕ"), hintStyle);
                 GUILayout.Label(TestRangeMapBuilder.GetMapName(selectedTestMap) + "  •  КП " +
                     checkpointProgress + "/" + checkpointCount, menuSubtitleStyle);
                 float elapsed = (mapCompletedAt > 0f ? mapCompletedAt : Time.time) - mapStartedAt;
@@ -1241,6 +1245,7 @@ namespace AeroForge
                 GUILayout.Label("W / S — тангаж     A / D — крен", hintStyle);
                 GUILayout.Label("Q / E — рыскание     Shift — полный газ", hintStyle);
                 GUILayout.Label("Ctrl — уменьшить тягу", hintStyle);
+                GUILayout.Label("Space — тормоз     Q / E — руление на земле", hintStyle);
             }
             GUILayout.EndScrollView();
             GUILayout.EndArea();

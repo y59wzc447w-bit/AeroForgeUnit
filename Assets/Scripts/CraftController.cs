@@ -132,6 +132,10 @@ namespace AeroForge
             if (Input.GetKey(KeyCode.E)) yawInput += 1f;
             boost = Input.GetKey(KeyCode.LeftShift);
             reducePower = Input.GetKey(KeyCode.LeftControl);
+
+            AircraftLandingGear landingGear = GetComponent<AircraftLandingGear>();
+            if (landingGear != null)
+                landingGear.SetControls(yawInput, Input.GetKey(KeyCode.Space));
         }
 
         private void OnCollisionEnter(Collision collision)
@@ -330,7 +334,13 @@ namespace AeroForge
             if (hasWings && speed > 2f)
                 body.AddForce(-body.velocity * speed * airDrag, ForceMode.Force);
 
-            Vector3 torque = new Vector3(pitchInput, yawInput * 0.65f, -rollInput) * controlTorque;
+            AircraftLandingGear landingGear = GetComponent<AircraftLandingGear>();
+            bool onLandingGear = landingGear != null && landingGear.IsGrounded;
+            float groundControlFactor = onLandingGear && speed < 10f ? 0f : 1f;
+            float pitchControl = pitchInput * groundControlFactor;
+            float rollControl = rollInput * groundControlFactor;
+            float yawControl = onLandingGear ? 0f : yawInput * 0.65f;
+            Vector3 torque = new Vector3(pitchControl, yawControl, -rollControl) * controlTorque;
             body.AddRelativeTorque(torque, ForceMode.Force);
 
             float maxSpeed = maxSpeedKmh / 3.6f;
