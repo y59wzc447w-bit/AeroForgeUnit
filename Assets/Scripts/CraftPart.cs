@@ -143,7 +143,6 @@ namespace AeroForge
             else
             {
                 structuralJoint.connectedBody = craftBody;
-                structuralJoint.enabled = true;
                 UpdateJointStrength();
             }
         }
