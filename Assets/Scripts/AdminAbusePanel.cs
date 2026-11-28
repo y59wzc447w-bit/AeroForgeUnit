@@ -43,6 +43,7 @@ namespace AeroForge
 
         private void Awake()
         {
+            AeroForgeAtmosphere.Initialize();
             CaptureDefaultGravity();
         }
 
@@ -357,7 +358,7 @@ namespace AeroForge
                 case GravityCommand:
                     lowGravityActive = !lowGravityActive;
                     Physics.gravity = lowGravityActive
-                        ? new Vector3(defaultGravity.x, -2.0f, defaultGravity.z)
+                        ? new Vector3(defaultGravity.x, -1.62f, defaultGravity.z)
                         : defaultGravity;
                     break;
 
@@ -430,6 +431,7 @@ namespace AeroForge
                 Vector3 target = origin + Vector3.up * 1.2f;
                 body.velocity = (target - spawnPosition).normalized * 34f;
                 body.angularVelocity = Random.insideUnitSphere * 7f;
+                meteor.AddComponent<AeroForgeAtmosphericDrag>().Configure(0.47f);
             }
 
             Destroy(meteor, 20f);

@@ -1,5 +1,13 @@
 # AeroForge changelog
 
+## v0.6.18 — 2026-11-29
+
+- Standardized world gravity at 9.80665 m/s² and increased physics solver iterations for more stable rigidbody contacts.
+- Added an altitude-aware standard-atmosphere model so aircraft lift and aerodynamic drag decrease with air density as altitude increases.
+- Added quadratic air resistance to detached aircraft modules, breakable props and debris, replacing simplified linear drag on falling props.
+- Added air resistance to Admin Abuse meteors and set the low-gravity effect to approximate lunar surface gravity (1.62 m/s²).
+- Updated public lobby game-version metadata to 0.6.18.
+
 ## v0.6.17 — 2026-11-28
 
 - Improved fixed-wing takeoff: increased aerodynamic lift and added a runway-only lift assist that fades out when the aircraft leaves the landing gear.

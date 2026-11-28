@@ -362,7 +362,9 @@ namespace AeroForge
                             if (liftDirection.sqrMagnitude > 0.001f)
                             {
                                 liftDirection.Normalize();
-                                float lift = 0.5f * 1.225f * speed * speed * part.SurfaceArea * liftScale;
+                                float airDensity = AeroForgeAtmosphere.GetAirDensity(body.worldCenterOfMass.y);
+                                float lift = 0.5f * airDensity * speed * speed *
+                                    part.SurfaceArea * liftScale;
                                 lift = Mathf.Min(lift, maxLiftPerSurface);
                                 body.AddForceAtPosition(liftDirection * lift,
                                     part.transform.position, ForceMode.Force);
@@ -374,7 +376,11 @@ namespace AeroForge
             }
 
             if (hasWings && speed > 2f)
-                body.AddForce(-body.velocity * speed * airDrag, ForceMode.Force);
+            {
+                float airDensity = AeroForgeAtmosphere.GetAirDensity(body.worldCenterOfMass.y);
+                float densityRatio = airDensity / AeroForgeAtmosphere.SeaLevelAirDensity;
+                body.AddForce(-body.velocity * speed * airDrag * densityRatio, ForceMode.Force);
+            }
 
             AircraftLandingGear landingGear = GetComponent<AircraftLandingGear>();
             bool onLandingGear = landingGear != null && landingGear.IsGrounded;

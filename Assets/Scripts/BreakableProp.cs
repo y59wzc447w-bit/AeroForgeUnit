@@ -59,12 +59,17 @@ namespace AeroForge
             Vector3 size = GetApproximateWorldSize();
             float volume = Mathf.Max(0.08f, size.x * size.y * size.z);
             body.mass = Mathf.Clamp(volume * 1.4f, 0.25f, 90f);
-            body.drag = 0.025f;
+            body.drag = 0f;
             body.angularDrag = 0.08f;
             body.useGravity = true;
             body.isKinematic = false;
             body.interpolation = RigidbodyInterpolation.Interpolate;
             body.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
+            AeroForgeAtmosphericDrag atmosphericDrag =
+                GetComponent<AeroForgeAtmosphericDrag>();
+            if (atmosphericDrag == null)
+                atmosphericDrag = gameObject.AddComponent<AeroForgeAtmosphericDrag>();
+            atmosphericDrag.Configure(1.05f);
             physicsActive = true;
         }
 
@@ -145,7 +150,9 @@ namespace AeroForge
 
                 Rigidbody shardBody = shard.AddComponent<Rigidbody>();
                 shardBody.mass = Mathf.Clamp(body != null ? body.mass / debrisPieces : 0.2f, 0.05f, 8f);
+                shardBody.drag = 0f;
                 shardBody.velocity = inheritedVelocity;
+                shard.AddComponent<AeroForgeAtmosphericDrag>().Configure(1.15f);
                 shardBody.collisionDetectionMode = CollisionDetectionMode.Continuous;
                 shardBody.AddExplosionForce(
                     Mathf.Clamp(impactImpulse.magnitude * 0.85f, 5f, 45f),
