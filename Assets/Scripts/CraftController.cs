@@ -14,7 +14,10 @@ namespace AeroForge
         [SerializeField] private float engineThrustScale = 0.48f;
         [SerializeField] private float maxEngineAcceleration = 18f;
         [SerializeField] private float rotorThrustScale = 1.15f;
-        [SerializeField] private float liftScale = 0.95f;
+        [SerializeField] private float liftScale = 1.15f;
+        [SerializeField] private float takeoffAssistStartSpeed = 4.5f;
+        [SerializeField] private float takeoffAssistEndSpeed = 10f;
+        [SerializeField, Range(0f, 1.5f)] private float takeoffAssistStrength = 0.85f;
         [SerializeField] private float gliderLaunchSpeed = 22f;
         [SerializeField] private float maxSpeedKmh = 250f;
         [SerializeField] private float maxAngularSpeed = 0.8f;
@@ -31,6 +34,7 @@ namespace AeroForge
         public bool FlightEnabled => flightEnabled;
         public float SpeedKmh => body == null ? 0f : body.velocity.magnitude * 3.6f;
         public int ThrottlePercent => Mathf.RoundToInt(Mathf.Clamp01(throttle) * 100f);
+        public float CurrentLiftForce { get; private set; }
         public float Altitude => transform.position.y;
         public int AttachedPartCount => GetAttachedParts().Count;
 
@@ -292,6 +296,7 @@ namespace AeroForge
         {
             if (!flightEnabled) return;
 
+            CurrentLiftForce = 0f;
             List<CraftPart> parts = GetAttachedParts();
             float power = Mathf.Clamp01(throttle);
 
@@ -322,7 +327,7 @@ namespace AeroForge
                 ? Mathf.Min(1f, safeTotalThrust / requestedEngineThrust) : 1f;
 
             // Give the complete aircraft enough available lift to exceed its full weight.
-            float maxLiftPerSurface = totalAircraftMass * Physics.gravity.magnitude * 1.9f
+            float maxLiftPerSurface = totalAircraftMass * Physics.gravity.magnitude * 2.4f
                 / Mathf.Max(1, liftingSurfaceCount);
 
             foreach (CraftPart part in parts)
@@ -361,6 +366,7 @@ namespace AeroForge
                                 lift = Mathf.Min(lift, maxLiftPerSurface);
                                 body.AddForceAtPosition(liftDirection * lift,
                                     part.transform.position, ForceMode.Force);
+                                CurrentLiftForce += lift;
                             }
                         }
                         break;
@@ -372,6 +378,21 @@ namespace AeroForge
 
             AircraftLandingGear landingGear = GetComponent<AircraftLandingGear>();
             bool onLandingGear = landingGear != null && landingGear.IsGrounded;
+
+            // Extra takeoff lift is blended in only while the fixed-wing aircraft is
+            // rolling on its landing gear. It disappears as soon as the wheels leave
+            // the runway, so it cannot keep accelerating the aircraft upward in flight.
+            if (hasWings && liftingSurfaceCount > 0 && onLandingGear &&
+                speed > takeoffAssistStartSpeed)
+            {
+                float takeoffBlend = Mathf.InverseLerp(
+                    takeoffAssistStartSpeed, takeoffAssistEndSpeed, speed);
+                float assistForce = totalAircraftMass * Physics.gravity.magnitude *
+                    takeoffAssistStrength * takeoffBlend;
+                body.AddForce(Vector3.up * assistForce, ForceMode.Force);
+                CurrentLiftForce += assistForce;
+            }
+
             float groundControlFactor = onLandingGear && speed < 10f ? 0f : 1f;
             float pitchControl = pitchInput * groundControlFactor;
             float rollControl = rollInput * groundControlFactor;

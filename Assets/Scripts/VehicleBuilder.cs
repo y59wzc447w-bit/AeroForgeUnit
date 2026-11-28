@@ -123,7 +123,8 @@ namespace AeroForge
             // Start with a flyable trainer by default, while restoring the player's
             // saved aircraft whenever a valid non-empty design exists.
             bool restored = PlayerPrefs.HasKey(SaveKey) && LoadDesign();
-            if (restored && (IsLegacyTrainerPreset() || IsUnbalancedTrainerPreset()))
+            if (restored && (IsLegacyTrainerPreset() || IsUnbalancedTrainerPreset() ||
+                IsOutdatedTrainerComposition()))
             {
                 // Upgrade only recognized stock Trainer layouts. Custom aircraft designs
                 // are kept, while old wing / engine positions are rebuilt around the CG.
@@ -263,6 +264,74 @@ namespace AeroForge
             return wingCount == 2 && engineCount == 2 && tailCount == 2 &&
                    batteryCount == 1 && cameraCount == 1 &&
                    leftWing && rightWing && leftEngine && rightEngine;
+        }
+
+        private bool IsOutdatedTrainerComposition()
+        {
+            // Recover an older or slightly edited stock Trainer by its distinctive
+            // eight-module inventory. The current balanced Trainer is left untouched.
+            List<CraftPart> attached = GetAttachedPartsForWorkshop();
+            if (attached.Count != 8) return false;
+
+            int wingCount = 0;
+            int engineCount = 0;
+            int tailCount = 0;
+            int batteryCount = 0;
+            int cameraCount = 0;
+            bool leftWingCurrent = false;
+            bool rightWingCurrent = false;
+            bool leftEngineCurrent = false;
+            bool rightEngineCurrent = false;
+
+            foreach (CraftPart part in attached)
+            {
+                if (part == null) return false;
+                Vector3 position = part.transform.localPosition;
+                Vector3 scale = part.transform.localScale;
+
+                switch (part.Kind)
+                {
+                    case PartKind.Wing:
+                        wingCount++;
+                        if (Mathf.Abs(part.SurfaceArea - 2.35f) < 0.05f &&
+                            Vector3.Distance(scale, new Vector3(2.55f, 0.12f, 0.92f)) < 0.05f)
+                        {
+                            if (Vector3.Distance(position, new Vector3(-1.15f, 0f, -0.30f)) < 0.05f)
+                                leftWingCurrent = true;
+                            if (Vector3.Distance(position, new Vector3(1.15f, 0f, -0.30f)) < 0.05f)
+                                rightWingCurrent = true;
+                        }
+                        break;
+
+                    case PartKind.Engine:
+                        engineCount++;
+                        if (Mathf.Abs(part.Strength - 380f) < 0.5f &&
+                            Mathf.Abs(part.PartMass - 2.3f) < 0.05f)
+                        {
+                            if (Vector3.Distance(position, new Vector3(-1.35f, -0.30f, -0.5f)) < 0.05f)
+                                leftEngineCurrent = true;
+                            if (Vector3.Distance(position, new Vector3(1.35f, -0.30f, -0.5f)) < 0.05f)
+                                rightEngineCurrent = true;
+                        }
+                        break;
+
+                    case PartKind.Tail:
+                        tailCount++;
+                        break;
+                    case PartKind.Battery:
+                        batteryCount++;
+                        break;
+                    case PartKind.Camera:
+                        cameraCount++;
+                        break;
+                }
+            }
+
+            bool isStockTrainerComposition = wingCount == 2 && engineCount == 2 &&
+                tailCount == 2 && batteryCount == 1 && cameraCount == 1;
+            bool hasCurrentGeometry = leftWingCurrent && rightWingCurrent &&
+                leftEngineCurrent && rightEngineCurrent;
+            return isStockTrainerComposition && !hasCurrentGeometry;
         }
 
         private void CreateMaterials()

@@ -91,7 +91,7 @@ try {
     }
 
     Write-UpdateLog 'Copying updated game files.'
-    & robocopy.exe $stageDir $InstallDir /E /R:2 /W:1 /XF AeroForgeUpdater.ps1 | Out-Null
+    & robocopy.exe $stageDir $InstallDir /E /R:2 /W:1 | Out-Null
     $copyExitCode = $LASTEXITCODE
     Write-UpdateLog ("Robocopy exit code: {0}" -f $copyExitCode)
     if ($copyExitCode -ge 8) {
@@ -101,6 +101,12 @@ try {
     if (-not (Test-Path -LiteralPath $ExePath -PathType Leaf)) {
         throw 'Файл AeroForge.exe не появился после установки.'
     }
+    $installedUpdater = Get-ChildItem -LiteralPath $InstallDir -Filter 'AeroForgeUpdater-v*.ps1' -File |
+        Sort-Object LastWriteTime -Descending | Select-Object -First 1
+    if ($null -eq $installedUpdater) {
+        throw 'Не удалось установить версионный скрипт автообновления.'
+    }
+    Write-UpdateLog ("Installed updater script: {0}" -f $installedUpdater.Name)
 
     Remove-Item -LiteralPath $ZipPath -Force -ErrorAction SilentlyContinue
     Remove-Item -LiteralPath $stageDir -Recurse -Force -ErrorAction SilentlyContinue

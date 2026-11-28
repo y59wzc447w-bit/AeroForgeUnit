@@ -15,6 +15,8 @@ namespace AeroForge
     {
         private const string ReleaseApiUrl =
             "https://api.github.com/repos/y59wzc447w-bit/AeroForgeUnit/releases/latest";
+        private const string VersionFileUrl =
+            "https://raw.githubusercontent.com/y59wzc447w-bit/AeroForgeUnit/main/VERSION";
         private const string ExpectedArchivePrefix = "AeroForge-v";
         private const string ExpectedArchiveSuffix = "-Windows-x64.zip";
 
@@ -85,7 +87,11 @@ namespace AeroForge
                     if (responseCode == 404)
                         StatusMessage = "GitHub вернул 404: релиз не найден или репозиторий недоступен публично.";
                     else if (responseCode == 403)
-                        StatusMessage = "GitHub ограничил запросы (HTTP 403). Попробуй позже.";
+                    {
+                        yield return CheckForUpdatesFromVersionFile();
+                        IsChecking = false;
+                        yield break;
+                    }
                     else if (responseCode > 0)
                         StatusMessage = "Ошибка проверки GitHub (HTTP " + responseCode + "): " + request.error;
                     else
@@ -159,6 +165,64 @@ namespace AeroForge
             }
 
             IsChecking = false;
+        }
+
+        private IEnumerator CheckForUpdatesFromVersionFile()
+        {
+            StatusMessage = "GitHub API ограничил запросы. Проверяю резервный источник...";
+            using (UnityWebRequest request = UnityWebRequest.Get(VersionFileUrl))
+            {
+                request.SetRequestHeader("User-Agent", "AeroForge-AutoUpdater");
+                request.timeout = 25;
+                yield return request.SendWebRequest();
+
+                if (request.result != UnityWebRequest.Result.Success)
+                {
+                    StatusMessage = "Не удалось проверить обновления через GitHub API или резервный источник: " +
+                        request.error;
+                    yield break;
+                }
+
+                Version latest;
+                Version current;
+                if (!TryParseVersion(request.downloadHandler.text, out latest) ||
+                    !TryParseVersion(Application.version, out current))
+                {
+                    StatusMessage = "Резервный источник вернул некорректную версию.";
+                    yield break;
+                }
+
+                LatestVersion = latest.ToString();
+                if (latest <= current)
+                {
+                    StatusMessage = "Установлена последняя версия v" + Application.version;
+                    yield break;
+                }
+
+                string expectedName = ExpectedArchivePrefix + LatestVersion + ExpectedArchiveSuffix;
+                string candidateUrl = "https://github.com/y59wzc447w-bit/AeroForgeUnit/releases/download/v" +
+                    LatestVersion + "/" + expectedName;
+
+                using (UnityWebRequest assetCheck = UnityWebRequest.Head(candidateUrl))
+                {
+                    assetCheck.timeout = 25;
+                    assetCheck.redirectLimit = 10;
+                    yield return assetCheck.SendWebRequest();
+                    if (assetCheck.result != UnityWebRequest.Result.Success)
+                    {
+                        StatusMessage = "Найдена v" + LatestVersion +
+                            ", но ZIP ещё не опубликован или недоступен (резервная проверка).";
+                        yield break;
+                    }
+                }
+
+                downloadUrl = candidateUrl;
+                releasePageUrl = "https://github.com/y59wzc447w-bit/AeroForgeUnit/releases/tag/v" +
+                    LatestVersion;
+                UpdateAvailable = true;
+                StatusMessage = "Доступно обновление v" + LatestVersion +
+                    " (резервный источник GitHub).";
+            }
         }
 
         public void DownloadAndInstall()
@@ -235,9 +299,27 @@ namespace AeroForge
                 Directory.CreateDirectory(Application.temporaryCachePath);
                 File.WriteAllBytes(archivePath, archiveBytes);
 
-                string arguments =
+                string updaterLaunchPath = Path.Combine(Application.temporaryCachePath,
+                "AeroForgeUpdater-" + Application.version + "-" +
+                Guid.NewGuid().ToString("N") + ".ps1");
+
+            try
+            {
+                Directory.CreateDirectory(Application.temporaryCachePath);
+                File.Copy(updaterScriptPath, updaterLaunchPath, true);
+                WriteUpdaterLog("Copied updater script to temporary path: " + updaterLaunchPath);
+            }
+            catch (Exception exception)
+            {
+                StatusMessage = "Не удалось подготовить установщик обновления: " + exception.Message;
+                WriteUpdaterLog("Failed to stage updater script: " + exception);
+                IsDownloading = false;
+                yield break;
+            }
+
+            string arguments =
                     "-NoLogo -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File " +
-                    QuoteArgument(updaterScriptPath) +
+                    QuoteArgument(updaterLaunchPath) +
                     " -ZipPath " + QuoteArgument(archivePath) +
                     " -InstallDir " + QuoteArgument(installDirectory) +
                     " -ExePath " + QuoteArgument(executablePath) +
@@ -245,14 +327,16 @@ namespace AeroForge
 
                 ProcessStartInfo startInfo = new ProcessStartInfo
                 {
-                    FileName = "powershell.exe",
+                    FileName = Path.Combine(
+                        Environment.GetFolderPath(Environment.SpecialFolder.System),
+                        "WindowsPowerShell", "v1.0", "powershell.exe"),
                     Arguments = arguments,
                     WorkingDirectory = installDirectory,
                     UseShellExecute = false,
                     CreateNoWindow = true
                 };
 
-                WriteUpdaterLog("Launching PowerShell updater: " + updaterScriptPath);
+                WriteUpdaterLog("Launching PowerShell updater from temp: " + updaterLaunchPath);
                 Process updaterProcess = Process.Start(startInfo);
                 if (updaterProcess == null)
                     throw new InvalidOperationException("Не удалось запустить установщик обновления.");

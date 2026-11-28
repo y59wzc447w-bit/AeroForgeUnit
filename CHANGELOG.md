@@ -1,5 +1,14 @@
 # AeroForge changelog
 
+## v0.6.17 — 2026-11-28
+
+- Improved fixed-wing takeoff: increased aerodynamic lift and added a runway-only lift assist that fades out when the aircraft leaves the landing gear.
+- Added live lift-force versus aircraft-weight diagnostics to the flight HUD.
+- Broadened the stock Trainer migration check so older eight-module Trainer saves with edited transforms are rebuilt, while other aircraft layouts are preserved.
+- Fixed updater self-overwrite risk by launching a temporary copy of the PowerShell installer; the installer can now replace legacy and versioned updater files safely.
+- Added a fallback version check through the public VERSION file when the GitHub Releases API rate limit is reached.
+- Updated public lobby game-version metadata to 0.6.17.
+
 ## v0.6.16 — 2026-11-28
 
 - Rebalanced the stock Trainer around its centre of mass: moved the main wing aft and placed the two engines symmetrically under the wing to prevent a strong nose-up pitching moment during takeoff.

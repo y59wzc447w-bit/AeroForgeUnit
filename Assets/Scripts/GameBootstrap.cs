@@ -1260,6 +1260,9 @@ namespace AeroForge
                 GUILayout.BeginVertical(menuPanelStyle);
                 GUILayout.Label("СКОРОСТЬ", menuSubtitleStyle);
                 GUILayout.Label(craft.SpeedKmh.ToString("0") + "  км/ч", menuTitleStyle, GUILayout.Height(48f));
+                GUILayout.Label("ПОДЪЁМ: " + craft.CurrentLiftForce.ToString("0") +
+                    " Н  •  ВЕС: " + (builder.EstimatedTotalMass * Physics.gravity.magnitude).ToString("0") +
+                    " Н", hintStyle);
                 GUILayout.Label("ВЫСОТА  " + craft.Altitude.ToString("0.0") + " м", labelStyle);
                 GUILayout.Label("МОДУЛЕЙ  " + builder.PartCount + "  •  ДВИГАТЕЛИ / КРЫЛЬЯ", hintStyle);
                 AircraftLandingGear gear = builder.LandingGear;
