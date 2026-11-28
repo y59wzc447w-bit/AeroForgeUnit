@@ -108,6 +108,12 @@ namespace AeroForge
         {
             CreateMaterials();
             CreateCraftRoot();
+
+            // Start with a flyable trainer by default, while restoring the player's
+            // saved aircraft whenever a valid non-empty design exists.
+            bool restored = PlayerPrefs.HasKey(SaveKey) && LoadDesign();
+            if (!restored || PartCount == 0)
+                ApplyPreset(0);
         }
 
         private void CreateMaterials()

@@ -1,5 +1,15 @@
 # AeroForge changelog
 
+## v0.6.3 — 2026-11-28
+
+- Fixed aircraft lift limits to use the combined rigidbody mass of the fuselage and all attached modules.
+- Increased fixed-wing lift and engine thrust, and reduced aerodynamic drag so the trainer can accelerate to takeoff speed.
+- Increased quadcopter rotor thrust so a standard four-rotor build can climb under its own power.
+- Added an initial forward launch for unpowered gliders so they have enough airspeed to generate lift.
+- Corrected pitch controls: W raises the nose and S lowers it.
+- New aircraft sessions now start with a flyable Trainer blueprint by default; a saved non-empty aircraft is restored instead.
+- Updated public lobby game-version metadata to 0.6.3.
+
 ## v0.6.2 — 2026-11-28
 
 - Added a return-to-main-menu control in the aircraft workshop, flight HUD and free editor.

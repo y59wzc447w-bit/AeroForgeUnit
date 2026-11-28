@@ -8,11 +8,12 @@ namespace AeroForge
     {
         [Header("Flight tuning")]
         [SerializeField] private float controlTorque = 22f;
-        [SerializeField] private float airDrag = 0.025f;
+        [SerializeField] private float airDrag = 0.014f;
         [SerializeField] private float throttle = 0.72f;
-        [SerializeField] private float engineThrustScale = 0.20f;
-        [SerializeField] private float rotorThrustScale = 0.55f;
-        [SerializeField] private float liftScale = 0.08f;
+        [SerializeField] private float engineThrustScale = 0.34f;
+        [SerializeField] private float rotorThrustScale = 1.15f;
+        [SerializeField] private float liftScale = 0.32f;
+        [SerializeField] private float gliderLaunchSpeed = 18f;
         [SerializeField] private float maxSpeedKmh = 250f;
         [SerializeField] private float maxAngularSpeed = 0.8f;
         [SerializeField] private float maxAltitudeMeters = 20000f;
@@ -86,8 +87,22 @@ namespace AeroForge
             }
             else
             {
+                bool hasEngine = false;
+                bool hasRotor = false;
+                bool hasWings = false;
+
                 foreach (CraftPart part in parts)
+                {
+                    if (part == null || part.IsDetached) continue;
                     part.SetFlightEnabled(true);
+                    hasEngine |= part.Kind == PartKind.Engine;
+                    hasRotor |= part.Kind == PartKind.Rotor;
+                    hasWings |= part.Kind == PartKind.Wing || part.Kind == PartKind.Tail;
+                }
+
+                // A glider has no engine: give it an initial airspeed so the wings can work.
+                if (!hasEngine && !hasRotor && hasWings)
+                    body.velocity = transform.forward * gliderLaunchSpeed + Vector3.up * 1.5f;
             }
         }
 
@@ -105,9 +120,10 @@ namespace AeroForge
         {
             if (!flightEnabled) return;
 
+            // W raises the nose (negative local X rotation in Unity's +Z-forward convention).
             pitchInput = 0f;
-            if (Input.GetKey(KeyCode.W)) pitchInput += 1f;
-            if (Input.GetKey(KeyCode.S)) pitchInput -= 1f;
+            if (Input.GetKey(KeyCode.W)) pitchInput -= 1f;
+            if (Input.GetKey(KeyCode.S)) pitchInput += 1f;
             rollInput = 0f;
             if (Input.GetKey(KeyCode.D)) rollInput += 1f;
             if (Input.GetKey(KeyCode.A)) rollInput -= 1f;
@@ -261,12 +277,19 @@ namespace AeroForge
             float speed = body.velocity.magnitude;
             bool hasWings = false;
             int liftingSurfaceCount = 0;
-            foreach (CraftPart surface in parts)
+            float totalAircraftMass = body.mass;
+            foreach (CraftPart part in parts)
             {
-                if (surface.Kind == PartKind.Wing || surface.Kind == PartKind.Tail)
+                if (part == null || part.IsDetached) continue;
+                if (part.Kind == PartKind.Wing || part.Kind == PartKind.Tail)
                     liftingSurfaceCount++;
+                // Each module has its own connected Rigidbody, so include its real mass.
+                totalAircraftMass += part.Body != null
+                    ? part.Body.mass : Mathf.Max(0f, part.PartMass);
             }
-            float maxLiftPerSurface = body.mass * Physics.gravity.magnitude * 2f
+
+            // Give the complete aircraft enough available lift to exceed its full weight.
+            float maxLiftPerSurface = totalAircraftMass * Physics.gravity.magnitude * 1.65f
                 / Mathf.Max(1, liftingSurfaceCount);
 
             foreach (CraftPart part in parts)
