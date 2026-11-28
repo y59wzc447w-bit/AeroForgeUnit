@@ -203,7 +203,8 @@ namespace AeroForge
 
             string installDirectory = Directory.GetParent(Application.dataPath).FullName;
             string executablePath = Path.Combine(installDirectory, "AeroForge.exe");
-            string updaterScriptPath = Path.Combine(installDirectory, "AeroForgeUpdater.ps1");
+            string updaterScriptPath = Path.Combine(installDirectory,
+                "AeroForgeUpdater-v" + Application.version + ".ps1");
 
             if (!File.Exists(executablePath) || !File.Exists(updaterScriptPath))
             {

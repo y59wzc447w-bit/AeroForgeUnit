@@ -67,8 +67,11 @@ jobs:
         shell: bash
         run: |
           test -f Tools/AeroForgeUpdater.ps1
+          VERSION="$(tr -d '[:space:]' < VERSION)"
           sudo cp Tools/AeroForgeUpdater.ps1 build/StandaloneWindows64/AeroForgeUpdater.ps1
           sudo chmod 644 build/StandaloneWindows64/AeroForgeUpdater.ps1
+          sudo cp Tools/AeroForgeUpdater.ps1 "build/StandaloneWindows64/AeroForgeUpdater-v${VERSION}.ps1"
+          sudo chmod 644 "build/StandaloneWindows64/AeroForgeUpdater-v${VERSION}.ps1"
 
       - name: Package Windows player
         shell: bash
