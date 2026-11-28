@@ -9,6 +9,7 @@ namespace AeroForge
     {
         public PartKind kind;
         public Vector3 position;
+        public Vector3 rotation;
         public Vector3 scale;
         public float strength;
         public float area;
@@ -293,7 +294,7 @@ namespace AeroForge
 
         private void CreatePart(PartKind kind, Vector3 localPosition, Vector3 localScale,
             float strength, float area, float mass, Material customMaterial = null,
-            string customName = null)
+            string customName = null, Quaternion? localRotation = null)
         {
             PrimitiveType primitive = kind == PartKind.Rotor ? PrimitiveType.Cylinder : PrimitiveType.Cube;
             GameObject part = GameObject.CreatePrimitive(primitive);
@@ -306,7 +307,8 @@ namespace AeroForge
             }
             part.transform.SetParent(modulesRoot, false);
             part.transform.position = craftRoot.TransformPoint(localPosition);
-            part.transform.rotation = craftRoot.rotation;
+            part.transform.rotation = craftRoot.rotation *
+                (localRotation.HasValue ? localRotation.Value : Quaternion.identity);
             part.transform.localScale = localScale;
             part.AddComponent<SoftBodyDeformer>();
             Renderer partRenderer = part.GetComponent<Renderer>();
@@ -522,6 +524,7 @@ namespace AeroForge
                 {
                     kind = part.Kind,
                     position = craftRoot.InverseTransformPoint(part.transform.position),
+                    rotation = (Quaternion.Inverse(craftRoot.rotation) * part.transform.rotation).eulerAngles,
                     scale = part.transform.localScale,
                     strength = part.Strength,
                     area = part.SurfaceArea,
@@ -540,7 +543,8 @@ namespace AeroForge
             ClearParts();
             foreach (PartSnapshot part in snapshot.parts)
             {
-                CreatePart(part.kind, part.position, part.scale, part.strength, part.area, part.mass);
+                CreatePart(part.kind, part.position, part.scale, part.strength, part.area, part.mass,
+                    null, null, Quaternion.Euler(part.rotation));
                 if (part.kind == PartKind.Rotor) rotorIndex++;
                 if (part.kind == PartKind.Battery) batteryIndex++;
                 if (part.kind == PartKind.Engine) engineIndex++;
@@ -548,6 +552,67 @@ namespace AeroForge
             }
             rotorIndex = Mathf.Clamp(rotorIndex, 0, rotorPositions.Length);
             UpdateMass();
+            return true;
+        }
+
+        /// <summary>
+        /// Rebuilds the aircraft at the spawn point, restoring its intact hull and every
+        /// module that was still attached. Detached debris from the old aircraft is removed.
+        /// </summary>
+        public bool RespawnCraft()
+        {
+            if (craftRoot == null || controller == null) return false;
+
+            List<PartSnapshot> intactDesign = new List<PartSnapshot>();
+            foreach (GameObject item in partObjects)
+            {
+                if (item == null) continue;
+                CraftPart part = item.GetComponent<CraftPart>();
+                if (part == null || part.IsDetached) continue;
+
+                intactDesign.Add(new PartSnapshot
+                {
+                    kind = part.Kind,
+                    position = craftRoot.InverseTransformPoint(part.transform.position),
+                    rotation = (Quaternion.Inverse(craftRoot.rotation) * part.transform.rotation).eulerAngles,
+                    scale = part.transform.localScale,
+                    strength = part.Strength,
+                    area = part.SurfaceArea,
+                    mass = part.PartMass
+                });
+            }
+
+            // Destroy attached modules and detached fragments from the previous aircraft.
+            for (int i = partObjects.Count - 1; i >= 0; i--)
+            {
+                if (partObjects[i] != null)
+                    Destroy(partObjects[i]);
+            }
+            partObjects.Clear();
+            if (modulesRoot != null) Destroy(modulesRoot.gameObject);
+            if (craftRoot != null) Destroy(craftRoot.gameObject);
+
+            craftRoot = null;
+            modulesRoot = null;
+            craftBody = null;
+            controller = null;
+            selectedPart = null;
+            rotorIndex = batteryIndex = engineIndex = wingBuilds = 0;
+
+            CreateCraftRoot();
+            foreach (PartSnapshot part in intactDesign)
+            {
+                CreatePart(part.kind, part.position, part.scale, part.strength, part.area,
+                    part.mass, null, null, Quaternion.Euler(part.rotation));
+                if (part.kind == PartKind.Rotor) rotorIndex++;
+                if (part.kind == PartKind.Battery) batteryIndex++;
+                if (part.kind == PartKind.Engine) engineIndex++;
+                if (part.kind == PartKind.Wing) wingBuilds++;
+            }
+
+            rotorIndex = Mathf.Clamp(rotorIndex, 0, rotorPositions.Length);
+            UpdateMass();
+            SaveDesign();
             return true;
         }
 

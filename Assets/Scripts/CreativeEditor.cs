@@ -78,6 +78,13 @@ namespace AeroForge
                     objects.RemoveAt(i);
                 }
             }
+            GameBootstrap bootstrap = GetComponent<GameBootstrap>();
+            if (bootstrap != null && bootstrap.IsPlacingAdminItem)
+            {
+                HandleCameraControls();
+                return;
+            }
+
             HandleMouseSelectionAndDrag();
             HandleCameraControls();
             HandleTransformShortcuts();
@@ -669,7 +676,14 @@ namespace AeroForge
 
             GUILayout.BeginArea(new Rect(27f, 24f, PanelWidth - 26f, panelHeight - 20f));
             panelScroll = GUILayout.BeginScrollView(panelScroll);
+            GUILayout.BeginHorizontal();
             GUILayout.Label("AEROFORGE  /  STUDIO", headingStyle);
+            GUILayout.EndHorizontal();
+            if (GUILayout.Button("← В ГЛАВНОЕ МЕНЮ", buttonStyle))
+            {
+                GameBootstrap bootstrap = GetComponent<GameBootstrap>();
+                if (bootstrap != null) bootstrap.ReturnToMainMenu();
+            }
             GUILayout.Label("СВОБОДНЫЙ 3D-РЕДАКТОР", selectedStyle);
             GUILayout.Label("Создавай конструкции из 3D-форм и испытывай физику.", smallStyle);
             GUILayout.Space(10f);

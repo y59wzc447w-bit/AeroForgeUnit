@@ -1,5 +1,15 @@
 # AeroForge changelog
 
+## v0.6.2 — 2026-11-28
+
+- Added a return-to-main-menu control in the aircraft workshop, flight HUD and free editor.
+- Returning to the menu cleans up the generated map, aircraft, editor objects and debris; an active multiplayer session is disconnected.
+- Added full aircraft respawn: rebuilds the intact fuselage and restores every module that was still attached, while removing detached wreckage.
+- Craft saves now preserve each module's rotation.
+- Added world placement for admin inventory items: choose an item, aim at a surface or open-space point, and click to place a physical breakable prop.
+- World placement is available in the aircraft workshop, during flight and in the free editor. In multiplayer, placed admin props remain local because physics replication is not implemented yet.
+- Updated public lobby game-version metadata to 0.6.2.
+
 ## v0.6.1 — 2026-11-28
 
 - Added the Closed Road map inspired by the supplied motorcycle POV reference.

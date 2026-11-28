@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace AeroForge
@@ -21,8 +22,13 @@ namespace AeroForge
         private Vector2 multiplayerLobbyScroll;
         private Vector2 constructorScroll;
         private float nextLobbyRefreshTime;
+        private readonly HashSet<int> menuRootInstanceIds = new HashSet<int>();
+        private GameObject adminPlacementPreview;
+        private AdminItemType? placingAdminItem;
+        private Quaternion adminPlacementRotation = Quaternion.identity;
 
         public bool IsGameStarted => gameStarted;
+        public bool IsPlacingAdminItem => placingAdminItem.HasValue;
 
         private GUIStyle titleStyle;
         private GUIStyle labelStyle;
@@ -61,6 +67,9 @@ namespace AeroForge
 
         private void Update()
         {
+            if (gameStarted && placingAdminItem.HasValue)
+                UpdateAdminItemPlacement();
+
             if (!gameStarted && menuPreview != null)
                 menuPreview.Rotate(Vector3.up, 10f * Time.deltaTime, Space.World);
 
@@ -212,6 +221,7 @@ namespace AeroForge
         private void BeginGame()
         {
             if (gameStarted) return;
+            CaptureMenuRootObjects();
             gameStarted = true;
 
             if (menuPreview != null)
@@ -235,6 +245,7 @@ namespace AeroForge
         private void BeginCreativeEditor()
         {
             if (gameStarted) return;
+            CaptureMenuRootObjects();
             gameStarted = true;
 
             if (menuPreview != null)
@@ -279,6 +290,323 @@ namespace AeroForge
 
             CreativeEditor editor = gameObject.AddComponent<CreativeEditor>();
             editor.Initialize(mainCamera);
+        }
+
+
+        private void CaptureMenuRootObjects()
+        {
+            menuRootInstanceIds.Clear();
+            Transform[] existing = FindObjectsOfType<Transform>();
+            foreach (Transform item in existing)
+            {
+                if (item != null && item.parent == null)
+                    menuRootInstanceIds.Add(item.gameObject.GetInstanceID());
+            }
+        }
+
+        /// <summary>Returns from any gameplay/editor mode to the main menu.</summary>
+        public void ReturnToMainMenu()
+        {
+            CancelAdminItemPlacement();
+
+            NetworkSession session = NetworkSession.Instance;
+            if (session != null && session.IsOnline)
+                session.Disconnect();
+
+            CreativeEditor editor = GetComponent<CreativeEditor>();
+            if (editor != null)
+                Destroy(editor);
+
+            if (mainCamera != null)
+            {
+                ChaseCamera chase = mainCamera.GetComponent<ChaseCamera>();
+                if (chase != null)
+                {
+                    chase.enabled = false;
+                    Destroy(chase);
+                }
+            }
+
+            // Preserve the menu camera, bootstrap, lights and services; remove everything
+            // that was spawned after the player entered this game/editor session.
+            HashSet<GameObject> generatedRoots = new HashSet<GameObject>();
+            Transform[] allTransforms = FindObjectsOfType<Transform>();
+            foreach (Transform item in allTransforms)
+            {
+                if (item == null) continue;
+                GameObject root = item.root.gameObject;
+                if (root == gameObject || menuRootInstanceIds.Contains(root.GetInstanceID()))
+                    continue;
+                generatedRoots.Add(root);
+            }
+
+            foreach (GameObject root in generatedRoots)
+            {
+                if (root != null)
+                    Destroy(root);
+            }
+
+            builder = null;
+            menuPreview = null;
+            gameStarted = false;
+            showMultiplayerMenu = false;
+            showSettings = false;
+            showMapSelection = false;
+            checkpointProgress = 0;
+            checkpointCount = 0;
+            mapStartedAt = 0f;
+            mapCompletedAt = 0f;
+            Time.timeScale = 1f;
+            RenderSettings.fog = false;
+            adminItemStatus = "Выдай предметы через F8";
+            SetupMainMenu();
+        }
+
+        private void RespawnAircraft()
+        {
+            if (builder == null || !builder.RespawnCraft())
+            {
+                adminItemStatus = "Не удалось восстановить самолёт";
+                return;
+            }
+
+            if (mainCamera != null)
+            {
+                ChaseCamera chase = mainCamera.GetComponent<ChaseCamera>();
+                if (chase == null) chase = mainCamera.gameObject.AddComponent<ChaseCamera>();
+                chase.Target = builder.CraftRoot;
+                chase.LocalOffset = selectedTestMap == 4
+                    ? new Vector3(0f, 1.7f, -6.2f)
+                    : new Vector3(0f, 4.5f, -11f);
+                chase.LookHeight = selectedTestMap == 4 ? 0.65f : 0.4f;
+                chase.FollowSmoothness = selectedTestMap == 4 ? 8f : 5f;
+            }
+
+            CancelAdminItemPlacement();
+            adminItemStatus = "Самолёт восстановлен на стартовой площадке";
+            checkpointProgress = 0;
+            mapStartedAt = Time.time;
+            mapCompletedAt = 0f;
+        }
+
+        private void BeginAdminItemPlacement(AdminItemType item)
+        {
+            AdminItemInventory inventory = AdminItemInventory.Instance;
+            if (inventory == null || inventory.GetCount(item) <= 0)
+            {
+                adminItemStatus = "Нет предмета в инвентаре";
+                return;
+            }
+
+            CancelAdminItemPlacement();
+            placingAdminItem = item;
+            adminPlacementPreview = CreateAdminItemVisual(item, true);
+            adminItemStatus = "Наведи курсор и нажми ЛКМ. Esc или ПКМ — отмена.";
+        }
+
+        private void CancelAdminItemPlacement()
+        {
+            placingAdminItem = null;
+            if (adminPlacementPreview != null)
+            {
+                Destroy(adminPlacementPreview);
+                adminPlacementPreview = null;
+            }
+        }
+
+        private static Vector3 GetAdminItemSize(AdminItemType item)
+        {
+            switch (item)
+            {
+                case AdminItemType.SuperEngine: return new Vector3(0.82f, 0.72f, 1.18f);
+                case AdminItemType.HyperEngine: return new Vector3(1.05f, 0.92f, 1.5f);
+                case AdminItemType.TitanWing: return new Vector3(3.35f, 0.18f, 1.05f);
+                case AdminItemType.SuperRotor: return new Vector3(1.05f, 0.18f, 1.05f);
+                default: return Vector3.one;
+            }
+        }
+
+        private static Color GetAdminItemColor(AdminItemType item)
+        {
+            switch (item)
+            {
+                case AdminItemType.SuperEngine: return new Color(0.05f, 0.85f, 1f);
+                case AdminItemType.HyperEngine: return new Color(1f, 0.12f, 0.68f);
+                case AdminItemType.TitanWing: return new Color(0.2f, 0.95f, 0.42f);
+                case AdminItemType.SuperRotor: return new Color(1f, 0.78f, 0.08f);
+                default: return Color.white;
+            }
+        }
+
+        private GameObject CreateAdminItemVisual(AdminItemType item, bool preview)
+        {
+            PrimitiveType shape = item == AdminItemType.SuperRotor
+                ? PrimitiveType.Cylinder : PrimitiveType.Cube;
+            GameObject root = GameObject.CreatePrimitive(shape);
+            root.name = AdminItemInventory.DisplayName(item);
+            root.transform.localScale = GetAdminItemSize(item);
+
+            Color tint = GetAdminItemColor(item);
+            if (preview) tint = Color.Lerp(tint, Color.white, 0.28f);
+            Material material = AeroForgeMaterials.Create(tint);
+            Renderer rootRenderer = root.GetComponent<Renderer>();
+            if (rootRenderer != null)
+                rootRenderer.sharedMaterial = material;
+
+            if (item == AdminItemType.SuperRotor)
+            {
+                GameObject blade = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                blade.name = "Super Rotor Blade";
+                blade.transform.SetParent(root.transform, false);
+                blade.transform.localPosition = new Vector3(0f, 4.4f, 0f);
+                blade.transform.localScale = new Vector3(1.15f, 0.25f, 0.12f);
+                Renderer bladeRenderer = blade.GetComponent<Renderer>();
+                if (bladeRenderer != null) bladeRenderer.sharedMaterial = material;
+            }
+
+            if (preview)
+            {
+                Collider[] colliders = root.GetComponentsInChildren<Collider>();
+                foreach (Collider collider in colliders)
+                    collider.enabled = false;
+            }
+            else
+            {
+                BreakableProp breakable = root.AddComponent<BreakableProp>();
+                breakable.ActivatePhysics();
+            }
+
+            return root;
+        }
+
+        private bool IsPointerOverPlacementUi()
+        {
+            Vector3 mouse = Input.mousePosition;
+            if (mouse.x < 355f) return true;
+            if (mouse.x > Screen.width - 355f && mouse.y < 315f) return true;
+            if (mouse.x > Screen.width - 260f && mouse.y > Screen.height - 155f) return true;
+            return false;
+        }
+
+        private void UpdateAdminItemPlacement()
+        {
+            if (adminPlacementPreview == null || !placingAdminItem.HasValue || mainCamera == null)
+            {
+                CancelAdminItemPlacement();
+                return;
+            }
+
+            if (Input.GetKeyDown(KeyCode.Escape) || Input.GetMouseButtonDown(1))
+            {
+                CancelAdminItemPlacement();
+                adminItemStatus = "Размещение отменено";
+                return;
+            }
+
+            if (IsPointerOverPlacementUi()) return;
+
+            Ray ray = mainCamera.ScreenPointToRay(Input.mousePosition);
+            RaycastHit[] hits = Physics.RaycastAll(ray, 1200f, Physics.DefaultRaycastLayers,
+                QueryTriggerInteraction.Ignore);
+            bool foundSurface = false;
+            RaycastHit closestHit = default(RaycastHit);
+            float closestDistance = float.MaxValue;
+            foreach (RaycastHit hit in hits)
+            {
+                if (hit.collider == null) continue;
+                if (adminPlacementPreview != null &&
+                    hit.collider.transform.IsChildOf(adminPlacementPreview.transform))
+                    continue;
+                if (hit.distance < closestDistance)
+                {
+                    closestDistance = hit.distance;
+                    closestHit = hit;
+                    foundSurface = true;
+                }
+            }
+
+            AdminItemType item = placingAdminItem.Value;
+            Vector3 normal = foundSurface ? closestHit.normal : Vector3.up;
+            Vector3 position;
+            if (foundSurface)
+            {
+                Vector3 size = GetAdminItemSize(item);
+                float supportOffset = Mathf.Abs(normal.x) * size.x * 0.5f
+                    + Mathf.Abs(normal.y) * size.y * 0.5f
+                    + Mathf.Abs(normal.z) * size.z * 0.5f;
+                position = closestHit.point + normal * supportOffset;
+            }
+            else
+            {
+                // In open space, place the item in front of the camera instead of
+                // forcing it onto an invisible floor plane.
+                position = ray.GetPoint(24f);
+            }
+
+            adminPlacementRotation = Quaternion.FromToRotation(Vector3.up, normal);
+            adminPlacementPreview.transform.SetPositionAndRotation(position, adminPlacementRotation);
+
+            if (Input.GetMouseButtonDown(0))
+                PlaceAdminItemAtPreview(item);
+        }
+
+        private void PlaceAdminItemAtPreview(AdminItemType item)
+        {
+            AdminItemInventory inventory = AdminItemInventory.Instance;
+            if (inventory == null || !inventory.TryConsume(item))
+            {
+                CancelAdminItemPlacement();
+                adminItemStatus = "Предмет закончился";
+                return;
+            }
+
+            GameObject placed = CreateAdminItemVisual(item, false);
+            placed.transform.SetPositionAndRotation(
+                adminPlacementPreview.transform.position, adminPlacementRotation);
+
+            NetworkSession session = NetworkSession.Instance;
+            adminItemStatus = session != null && session.IsOnline
+                ? "Поставлено локально: " + AdminItemInventory.DisplayName(item) +
+                  " (физика предметов пока не синхронизируется)"
+                : "Поставлено: " + AdminItemInventory.DisplayName(item);
+
+            if (inventory.GetCount(item) <= 0)
+                CancelAdminItemPlacement();
+        }
+
+        private void DrawAdminItemRow(AdminItemType item, bool canInstall, bool previousEnabled)
+        {
+            AdminItemInventory inventory = AdminItemInventory.Instance;
+            if (inventory == null) return;
+            int count = inventory.GetCount(item);
+
+            GUILayout.BeginHorizontal();
+            GUI.enabled = previousEnabled && canInstall && count > 0;
+            if (GUILayout.Button("НА САМОЛЁТ", buttonStyle, GUILayout.Width(102f),
+                GUILayout.Height(32f)))
+                InstallAdminItem(item);
+
+            GUI.enabled = previousEnabled && count > 0;
+            string marker = placingAdminItem.HasValue && placingAdminItem.Value == item
+                ? "✓ " : "В МИР: ";
+            if (GUILayout.Button(marker + AdminItemInventory.DisplayName(item) + " ×" + count,
+                buttonStyle, GUILayout.Height(32f)))
+                BeginAdminItemPlacement(item);
+            GUI.enabled = previousEnabled;
+            GUILayout.EndHorizontal();
+        }
+
+        private void DrawSessionMenuButton()
+        {
+            GUI.Box(new Rect(Screen.width - 244f, 18f, 226f, 128f), GUIContent.none,
+                menuPanelStyle);
+            GUILayout.BeginArea(new Rect(Screen.width - 230f, 27f, 198f, 110f));
+            GUILayout.Label("ГРАФИКА  " + AeroForgeGraphics.CurrentPresetName, menuSubtitleStyle);
+            GUILayout.Label("AEROFORGE  v" + Application.version, hintStyle);
+            if (GUILayout.Button("← В ГЛАВНОЕ МЕНЮ", menuExitButtonStyle,
+                GUILayout.Height(34f)))
+                ReturnToMainMenu();
+            GUILayout.EndArea();
         }
 
         private void CreateEnvironment()
@@ -743,46 +1071,38 @@ namespace AeroForge
 
         private string adminItemStatus = "Выдай предметы через F8";
 
-        private void DrawAdminItemQuickbar()
+        private void DrawAdminItemQuickbar(bool flying)
         {
             AdminItemInventory inventory = AdminItemInventory.Instance;
             if (inventory == null) return;
 
-            float width = Mathf.Min(286f, Mathf.Max(220f, Screen.width - 360f));
-            const float height = 232f;
+            float width = Mathf.Min(330f, Mathf.Max(250f, Screen.width - 360f));
+            const float height = 292f;
             float x = Mathf.Max(350f, Screen.width - width - 18f);
-            float y = Mathf.Max(112f, Screen.height - height - 18f);
+            float y = Mathf.Max(140f, Screen.height - height - 18f);
             GUI.Box(new Rect(x, y, width, height), GUIContent.none, menuPanelStyle);
 
             GUILayout.BeginArea(new Rect(x + 12f, y + 9f, width - 24f, height - 18f));
-            GUILayout.Label("ADMIN INVENTORY", menuSubtitleStyle);
-            GUILayout.Label("Предметы устанавливаются до начала полёта.", hintStyle);
-            GUILayout.Space(5f);
+            GUILayout.Label("ИНВЕНТАРЬ ADMIN", menuSubtitleStyle);
+            GUILayout.Label("«На самолёт» крепит модуль. «В мир» — ставит его в выбранную точку.", hintStyle);
+            GUILayout.Space(4f);
 
             bool previousEnabled = GUI.enabled;
-            GUI.enabled = previousEnabled && inventory.GetCount(AdminItemType.SuperEngine) > 0;
-            if (GUILayout.Button("СУПЕРДВИГАТЕЛЬ  ×" + inventory.GetCount(AdminItemType.SuperEngine),
-                menuExitButtonStyle, GUILayout.Height(34f)))
-                InstallAdminItem(AdminItemType.SuperEngine);
-
-            GUI.enabled = previousEnabled && inventory.GetCount(AdminItemType.HyperEngine) > 0;
-            if (GUILayout.Button("ГИПЕРДВИГАТЕЛЬ  ×" + inventory.GetCount(AdminItemType.HyperEngine),
-                menuExitButtonStyle, GUILayout.Height(34f)))
-                InstallAdminItem(AdminItemType.HyperEngine);
-
-            GUILayout.BeginHorizontal();
-            GUI.enabled = previousEnabled && inventory.GetCount(AdminItemType.TitanWing) > 0;
-            if (GUILayout.Button("ТИТАН-КРЫЛО ×" + inventory.GetCount(AdminItemType.TitanWing),
-                menuExitButtonStyle, GUILayout.Height(34f)))
-                InstallAdminItem(AdminItemType.TitanWing);
-
-            GUI.enabled = previousEnabled && inventory.GetCount(AdminItemType.SuperRotor) > 0;
-            if (GUILayout.Button("СУПЕРРОТОР ×" + inventory.GetCount(AdminItemType.SuperRotor),
-                menuExitButtonStyle, GUILayout.Height(34f)))
-                InstallAdminItem(AdminItemType.SuperRotor);
-            GUILayout.EndHorizontal();
-
+            bool canInstall = builder != null && builder.Controller != null && !flying;
+            DrawAdminItemRow(AdminItemType.SuperEngine, canInstall, previousEnabled);
+            DrawAdminItemRow(AdminItemType.HyperEngine, canInstall, previousEnabled);
+            DrawAdminItemRow(AdminItemType.TitanWing, canInstall, previousEnabled);
+            DrawAdminItemRow(AdminItemType.SuperRotor, canInstall, previousEnabled);
             GUI.enabled = previousEnabled;
+
+            if (placingAdminItem.HasValue)
+            {
+                GUILayout.Space(3f);
+                if (GUILayout.Button("ОТМЕНИТЬ РАЗМЕЩЕНИЕ  (Esc)", menuExitButtonStyle,
+                    GUILayout.Height(30f)))
+                    CancelAdminItemPlacement();
+            }
+
             GUILayout.Space(3f);
             GUILayout.Label(adminItemStatus, hintStyle);
             GUILayout.EndArea();
@@ -793,12 +1113,12 @@ namespace AeroForge
             if (builder == null || builder.Controller == null ||
                 builder.Controller.FlightEnabled)
             {
-                adminItemStatus = "Вернись в конструктор, чтобы установить предмет";
+                adminItemStatus = "Чтобы крепить модуль, вернись в конструктор";
                 return;
             }
 
             if (builder.TryInstallAdminItem(item))
-                adminItemStatus = "Установлено: " + AdminItemInventory.DisplayName(item);
+                adminItemStatus = "Установлено на самолёт: " + AdminItemInventory.DisplayName(item);
             else
                 adminItemStatus = "Нет предмета или слот ротора заполнен";
         }
@@ -814,8 +1134,13 @@ namespace AeroForge
                 return;
             }
 
-            if (builder == null || builder.Controller == null) return;
             EnsureStyles();
+            if (builder == null || builder.Controller == null)
+            {
+                DrawAdminItemQuickbar(false);
+                DrawSessionMenuButton();
+                return;
+            }
             CraftController craft = builder.Controller;
             bool flying = craft.FlightEnabled;
 
@@ -887,6 +1212,7 @@ namespace AeroForge
                 if (GUILayout.Button("ЗАГРУЗИТЬ", buttonStyle)) builder.LoadDesign();
                 GUILayout.EndHorizontal();
                 if (GUILayout.Button("ОЧИСТИТЬ КОНСТРУКЦИЮ", menuExitButtonStyle)) builder.ClearParts();
+                if (GUILayout.Button("ВОССТАНОВИТЬ САМОЛЁТ", menuExitButtonStyle)) RespawnAircraft();
                 GUILayout.Space(8f);
                 GUILayout.Label("УСТАНОВЛЕНО МОДУЛЕЙ", menuSubtitleStyle);
                 GUILayout.Label(builder.PartCount.ToString(), menuTitleStyle, GUILayout.Height(48f));
@@ -908,7 +1234,7 @@ namespace AeroForge
                 GUILayout.EndVertical();
                 GUILayout.Space(8f);
                 if (GUILayout.Button("ВЕРНУТЬСЯ В КОНСТРУКТОР", menuExitButtonStyle)) craft.SetFlightEnabled(false);
-                if (GUILayout.Button("СБРОСИТЬ НА ПЛОЩАДКУ", menuButtonStyle)) builder.ResetCraft();
+                if (GUILayout.Button("РЕСПАВН САМОЛЁТА", menuButtonStyle)) RespawnAircraft();
                 GUILayout.Space(8f);
                 GUILayout.Label("W / S — тангаж     A / D — крен", hintStyle);
                 GUILayout.Label("Q / E — рыскание     Shift — полный газ", hintStyle);
@@ -916,12 +1242,8 @@ namespace AeroForge
             }
             GUILayout.EndScrollView();
             GUILayout.EndArea();
-            if (!flying) DrawAdminItemQuickbar();
-            GUI.Box(new Rect(Screen.width - 244f, 18f, 226f, 82f), GUIContent.none, menuPanelStyle);
-            GUILayout.BeginArea(new Rect(Screen.width - 230f, 28f, 198f, 64f));
-            GUILayout.Label("ГРАФИКА  " + AeroForgeGraphics.CurrentPresetName, menuSubtitleStyle);
-            GUILayout.Label("AEROFORGE  v" + Application.version, hintStyle);
-            GUILayout.EndArea();
+            DrawAdminItemQuickbar(flying);
+            DrawSessionMenuButton();
             GUI.Label(new Rect(18f, Screen.height - 30f, 760f, 22f), "AeroForge  •  W/S тангаж  •  A/D крен  •  Q/E рыскание  •  Shift тяга", hintStyle);
         }
     }
