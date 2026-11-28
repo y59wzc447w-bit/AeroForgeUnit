@@ -1,5 +1,11 @@
 # AeroForge changelog
 
+## v0.6.19 — 2026-11-29
+
+- Hardened the Windows updater launch by invoking the installer through PowerShell EncodedCommand, avoiding command-line quoting problems with install and temporary paths.
+- Added a separate PowerShell bootstrap log at %LOCALAPPDATA%\\AeroForge\\Updater-PowerShell.log, capturing output and errors so failed launches and installer stages can be diagnosed.
+- Updated public lobby game-version metadata to 0.6.19.
+
 ## v0.6.18 — 2026-11-29
 
 - Standardized world gravity at 9.80665 m/s² and increased physics solver iterations for more stable rigidbody contacts.

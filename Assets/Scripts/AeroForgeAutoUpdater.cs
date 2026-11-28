@@ -2,6 +2,7 @@ using System;
 using System.Collections;
 using System.Diagnostics;
 using System.IO;
+using System.Text;
 using UnityEngine;
 using UnityEngine.Networking;
 
@@ -317,31 +318,51 @@ namespace AeroForge
                 yield break;
             }
 
-            string arguments =
-                    "-NoLogo -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File " +
-                    QuoteArgument(updaterLaunchPath) +
-                    " -ZipPath " + QuoteArgument(archivePath) +
-                    " -InstallDir " + QuoteArgument(installDirectory) +
-                    " -ExePath " + QuoteArgument(executablePath) +
-                    " -ProcessId " + Process.GetCurrentProcess().Id;
+                string powershellOutputLog = Path.Combine(
+                    Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                    "AeroForge", "Updater-PowerShell.log");
+                Directory.CreateDirectory(Path.GetDirectoryName(powershellOutputLog));
+
+                int gameProcessId = Process.GetCurrentProcess().Id;
+                // EncodedCommand avoids Windows command-line quoting issues for paths containing
+                // spaces, Cyrillic characters or mixed slash styles.
+                string bootstrapCommand =
+                    "$ErrorActionPreference = 'Stop'; " +
+                    "$logPath = " + QuotePowerShellLiteral(powershellOutputLog) + "; " +
+                    "try { " +
+                    "Add-Content -LiteralPath $logPath -Value ('[' + (Get-Date -Format 'yyyy-MM-dd HH:mm:ss') + '] PowerShell bootstrap entered.'); " +
+                    "& " + QuotePowerShellLiteral(updaterLaunchPath) +
+                    " -ZipPath " + QuotePowerShellLiteral(archivePath) +
+                    " -InstallDir " + QuotePowerShellLiteral(installDirectory) +
+                    " -ExePath " + QuotePowerShellLiteral(executablePath) +
+                    " -ProcessId " + gameProcessId +
+                    " *>> $logPath; " +
+                    "Add-Content -LiteralPath $logPath -Value ('[' + (Get-Date -Format 'yyyy-MM-dd HH:mm:ss') + '] PowerShell bootstrap finished.'); " +
+                    "} catch { " +
+                    "Add-Content -LiteralPath $logPath -Value ('[' + (Get-Date -Format 'yyyy-MM-dd HH:mm:ss') + '] BOOTSTRAP ERROR: ' + ($_ | Out-String).Trim()); " +
+                    "exit 1; }";
+                string encodedCommand = Convert.ToBase64String(Encoding.Unicode.GetBytes(bootstrapCommand));
 
                 ProcessStartInfo startInfo = new ProcessStartInfo
                 {
                     FileName = Path.Combine(
                         Environment.GetFolderPath(Environment.SpecialFolder.System),
                         "WindowsPowerShell", "v1.0", "powershell.exe"),
-                    Arguments = arguments,
+                    Arguments = "-NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -WindowStyle Hidden -EncodedCommand " +
+                        encodedCommand,
                     WorkingDirectory = installDirectory,
                     UseShellExecute = false,
                     CreateNoWindow = true
                 };
 
                 WriteUpdaterLog("Launching PowerShell updater from temp: " + updaterLaunchPath);
+                WriteUpdaterLog("PowerShell diagnostics will be written to: " + powershellOutputLog);
                 Process updaterProcess = Process.Start(startInfo);
                 if (updaterProcess == null)
                     throw new InvalidOperationException("Не удалось запустить установщик обновления.");
 
-                WriteUpdaterLog("PowerShell updater started. PID=" + updaterProcess.Id);
+                WriteUpdaterLog("PowerShell updater process created. PID=" + updaterProcess.Id +
+                    "; game PID=" + gameProcessId);
                 StatusMessage = "Обновление скачано. Закрываю игру и устанавливаю файлы...";
                 IsDownloading = false;
                 Application.Quit();
@@ -381,9 +402,9 @@ namespace AeroForge
             return Version.TryParse(normalized, out version);
         }
 
-        private static string QuoteArgument(string value)
+        private static string QuotePowerShellLiteral(string value)
         {
-            return "\"" + (value ?? "").Replace("\"", "\\\"") + "\"";
+            return "'" + (value ?? "").Replace("'", "''") + "'";
         }
     }
 }
