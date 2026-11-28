@@ -1278,15 +1278,16 @@ namespace AeroForge
                 if (GUILayout.Button("РЕСПАВН САМОЛЁТА", menuButtonStyle)) RespawnAircraft();
                 GUILayout.Space(8f);
                 GUILayout.Label("W / S — тангаж     A / D — крен", hintStyle);
-                GUILayout.Label("Q / E — рыскание     Shift — полный газ", hintStyle);
-                GUILayout.Label("Ctrl — уменьшить тягу", hintStyle);
+                GUILayout.Label("ТЯГА ДВИГАТЕЛЕЙ  " + craft.ThrottlePercent + "%", hintStyle);
+                GUILayout.Label("Shift — увеличить тягу     Ctrl — уменьшить тягу", hintStyle);
+                GUILayout.Label("Q / E — рыскание", hintStyle);
                 GUILayout.Label("Space — тормоз     Q / E — руление на земле", hintStyle);
             }
             GUILayout.EndScrollView();
             GUILayout.EndArea();
             DrawAdminItemQuickbar(flying);
             DrawSessionMenuButton();
-            GUI.Label(new Rect(18f, Screen.height - 30f, 760f, 22f), "AeroForge  •  W/S тангаж  •  A/D крен  •  Q/E рыскание  •  Shift тяга", hintStyle);
+            GUI.Label(new Rect(18f, Screen.height - 30f, 760f, 22f), "AeroForge  •  W/S тангаж  •  A/D крен  •  Q/E рыскание  •  Shift/Ctrl тяга", hintStyle);
         }
     }
 }

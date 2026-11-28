@@ -9,7 +9,8 @@ namespace AeroForge
         [Header("Flight tuning")]
         [SerializeField] private float controlTorque = 22f;
         [SerializeField] private float airDrag = 0.014f;
-        [SerializeField] private float throttle = 0.85f;
+        [SerializeField, Range(0f, 1f)] private float throttle = 0.85f;
+        [SerializeField] private float throttleChangeRate = 0.45f;
         [SerializeField] private float engineThrustScale = 0.48f;
         [SerializeField] private float maxEngineAcceleration = 18f;
         [SerializeField] private float rotorThrustScale = 1.15f;
@@ -25,11 +26,11 @@ namespace AeroForge
         private float pitchInput;
         private float rollInput;
         private float yawInput;
-        private bool boost;
-        private bool reducePower;
+
 
         public bool FlightEnabled => flightEnabled;
         public float SpeedKmh => body == null ? 0f : body.velocity.magnitude * 3.6f;
+        public int ThrottlePercent => Mathf.RoundToInt(Mathf.Clamp01(throttle) * 100f);
         public float Altitude => transform.position.y;
         public int AttachedPartCount => GetAttachedParts().Count;
 
@@ -131,8 +132,15 @@ namespace AeroForge
             yawInput = 0f;
             if (Input.GetKey(KeyCode.Q)) yawInput -= 1f;
             if (Input.GetKey(KeyCode.E)) yawInput += 1f;
-            boost = Input.GetKey(KeyCode.LeftShift);
-            reducePower = Input.GetKey(KeyCode.LeftControl);
+            // Shift and Ctrl smoothly adjust the engine / rotor throttle instead of
+            // forcing short-lived fixed power presets.
+            bool increaseThrottle = Input.GetKey(KeyCode.LeftShift);
+            bool decreaseThrottle = Input.GetKey(KeyCode.LeftControl);
+            if (increaseThrottle != decreaseThrottle)
+            {
+                float direction = increaseThrottle ? 1f : -1f;
+                throttle = Mathf.Clamp01(throttle + direction * throttleChangeRate * Time.deltaTime);
+            }
 
             AircraftLandingGear landingGear = GetComponent<AircraftLandingGear>();
             if (landingGear != null)
@@ -285,9 +293,7 @@ namespace AeroForge
             if (!flightEnabled) return;
 
             List<CraftPart> parts = GetAttachedParts();
-            float power = throttle;
-            if (boost) power = 1f;
-            if (reducePower) power = 0.35f;
+            float power = Mathf.Clamp01(throttle);
 
             float speed = body.velocity.magnitude;
             bool hasWings = false;

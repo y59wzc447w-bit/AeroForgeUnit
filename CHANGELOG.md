@@ -1,5 +1,12 @@
 # AeroForge changelog
 
+## v0.6.11 — 2026-11-28
+
+- Added smooth keyboard throttle control: hold Left Shift to raise engine / rotor power and Left Ctrl to reduce it down to idle.
+- Added a live throttle percentage to the flight HUD and updated the control hints.
+- Updated public lobby game-version metadata to 0.6.11.
+
+
 ## v0.6.10 — 2026-11-28
 
 - Reworked aircraft pitch, roll and yaw input into a rotation-rate controller with active damping, keeping W/S responsive on heavier super-engine and hyper-engine builds.
