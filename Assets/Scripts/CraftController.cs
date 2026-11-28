@@ -7,21 +7,23 @@ namespace AeroForge
     public sealed class CraftController : MonoBehaviour
     {
         [Header("Flight tuning")]
-        [SerializeField] private float controlTorque = 22f;
-        [SerializeField] private float airDrag = 0.010f;
+        [SerializeField] private float controlTorque = 32f;
         [SerializeField, Range(0f, 1f)] private float throttle = 1f;
         [SerializeField] private float throttleChangeRate = 0.45f;
         [SerializeField] private float engineThrustScale = 0.48f;
-        [SerializeField] private float maxEngineAcceleration = 18f;
         [SerializeField] private float rotorThrustScale = 1.15f;
-        [SerializeField] private float liftScale = 1.15f;
-        [SerializeField] private float takeoffAssistStartSpeed = 4.5f;
-        [SerializeField] private float takeoffAssistEndSpeed = 10f;
-        [SerializeField, Range(0f, 1.5f)] private float takeoffAssistStrength = 0.85f;
+        [SerializeField] private float liftScale = 1f;
         [SerializeField] private float gliderLaunchSpeed = 22f;
-        [SerializeField] private float maxSpeedKmh = 250f;
-        [SerializeField] private float maxAngularSpeed = 0.8f;
-        [SerializeField] private float maxAltitudeMeters = 20000f;
+
+        [Header("Aerodynamics")]
+        [SerializeField] private float fuselageDragCoefficient = 0.22f;
+        [SerializeField] private float fuselageReferenceArea = 0.55f;
+        [SerializeField] private float wingZeroLiftCoefficient = 0.20f;
+        [SerializeField] private float wingLiftSlopePerRadian = 4.8f;
+        [SerializeField] private float wingStallAngle = 15f;
+        [SerializeField] private float wingPostStallCoefficient = 0.35f;
+        [SerializeField] private float wingProfileDragCoefficient = 0.012f;
+        [SerializeField] private float aerodynamicAngularDamping = 0.012f;
 
         private readonly List<CraftPart> aircraftParts = new List<CraftPart>();
         private Rigidbody body;
@@ -46,8 +48,10 @@ namespace AeroForge
             body.isKinematic = true;
             body.interpolation = RigidbodyInterpolation.Interpolate;
             body.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
-            body.angularDrag = 3.5f;
-            body.maxAngularVelocity = maxAngularSpeed;
+            // Do not use Unity's strong global angular drag as an auto-stabilizer.
+            // Rotational damping is calculated from airspeed in FixedUpdate instead.
+            body.angularDrag = 0f;
+            body.maxAngularVelocity = 20f;
         }
 
         public void RegisterPart(CraftPart part)
@@ -299,36 +303,19 @@ namespace AeroForge
             CurrentLiftForce = 0f;
             List<CraftPart> parts = GetAttachedParts();
             float power = Mathf.Clamp01(throttle);
-
-            float speed = body.velocity.magnitude;
-            bool hasWings = false;
-            int liftingSurfaceCount = 0;
-            // VehicleBuilder sets the root Rigidbody to the combined aircraft mass.
+            Vector3 velocity = body.velocity;
+            float speed = velocity.magnitude;
+            float airDensity = AeroForgeAtmosphere.GetAirDensity(body.worldCenterOfMass.y);
+            float dynamicPressure = 0.5f * airDensity * speed * speed;
+            Vector3 dragDirection = speed > 0.01f ? -velocity / speed : Vector3.zero;
             float totalAircraftMass = Mathf.Max(5f, body.mass);
+
+            bool hasRotor = false;
             foreach (CraftPart part in parts)
             {
-                if (part == null || part.IsDetached) continue;
-                // A vertical stabilizer is not a horizontal lifting surface.
-                if (IsHorizontalLiftingSurface(part))
-                    liftingSurfaceCount++;
+                if (part != null && !part.IsDetached && part.Kind == PartKind.Rotor)
+                    hasRotor = true;
             }
-
-            // Hyper engines can advertise extremely high raw thrust. Limit the total
-            // acceleration of the assembled aircraft so a single upgrade cannot make
-            // the craft uncontrollable, regardless of how many engines are installed.
-            float requestedEngineThrust = 0f;
-            foreach (CraftPart part in parts)
-            {
-                if (part != null && !part.IsDetached && part.Kind == PartKind.Engine)
-                    requestedEngineThrust += Mathf.Clamp(part.Strength * engineThrustScale, 0f, 900f);
-            }
-            float safeTotalThrust = totalAircraftMass * maxEngineAcceleration;
-            float aircraftEngineScale = requestedEngineThrust > 0.001f
-                ? Mathf.Min(1f, safeTotalThrust / requestedEngineThrust) : 1f;
-
-            // Give the complete aircraft enough available lift to exceed its full weight.
-            float maxLiftPerSurface = totalAircraftMass * Physics.gravity.magnitude * 2.4f
-                / Mathf.Max(1, liftingSurfaceCount);
 
             foreach (CraftPart part in parts)
             {
@@ -337,103 +324,131 @@ namespace AeroForge
                 switch (part.Kind)
                 {
                     case PartKind.Engine:
-                        float engineThrust = Mathf.Clamp(part.Strength * engineThrustScale,
-                            0f, 900f) * aircraftEngineScale;
-                        // Apply propulsion through the centre of mass. Individual engine
-                        // mounts remain visible, but an asymmetric single hyper engine
-                        // must not generate a huge yaw/roll moment that overwhelms controls.
-                        body.AddForce(transform.forward * engineThrust * power, ForceMode.Force);
-                        break;
-
-                    case PartKind.Rotor:
-                        float rotorThrust = Mathf.Clamp(part.Strength * rotorThrustScale, 0f, 160f);
-                        body.AddForceAtPosition(transform.up * rotorThrust * power,
+                    {
+                        // Apply thrust at the real engine mount, so off-centre engines
+                        // produce their physical pitching / yawing moment.
+                        float engineThrust = Mathf.Max(0f, part.Strength * engineThrustScale);
+                        body.AddForceAtPosition(part.transform.forward * engineThrust * power,
                             part.transform.position, ForceMode.Force);
                         break;
+                    }
+
+                    case PartKind.Rotor:
+                    {
+                        float rotorThrust = Mathf.Max(0f, part.Strength * rotorThrustScale);
+                        body.AddForceAtPosition(part.transform.up * rotorThrust * power,
+                            part.transform.position, ForceMode.Force);
+                        break;
+                    }
 
                     case PartKind.Wing:
                     case PartKind.Tail:
-                        if (!IsHorizontalLiftingSurface(part))
+                    {
+                        if (!IsHorizontalLiftingSurface(part) || part.SurfaceArea <= 0.001f)
                             break;
-                        hasWings = true;
-                        if (speed > 1.5f)
+
+                        // Sample local airflow at the wing itself. GetPointVelocity includes
+                        // airspeed caused by aircraft rotation, not only forward translation.
+                        Vector3 surfaceVelocity = body.GetPointVelocity(part.transform.position);
+                        float surfaceSpeed = surfaceVelocity.magnitude;
+                        if (surfaceSpeed < 1f)
+                            break;
+
+                        float surfaceDynamicPressure = 0.5f * airDensity *
+                            surfaceSpeed * surfaceSpeed;
+                        Vector3 surfaceDragDirection = -surfaceVelocity / surfaceSpeed;
+                        Vector3 localAirVelocity =
+                            part.transform.InverseTransformDirection(surfaceVelocity);
+                        if (localAirVelocity.z <= 0.5f)
+                            break;
+
+                        // Positive angle of attack grows when the nose rises above the
+                        // local flight path seen by this specific wing or tail surface.
+                        float angleOfAttack = Mathf.Atan2(-localAirVelocity.y,
+                            localAirVelocity.z);
+                        float angleDegrees = Mathf.Abs(angleOfAttack) * Mathf.Rad2Deg;
+
+                        // A nearly linear lift curve transitions into a clear stall and
+                        // reduced post-stall lift instead of unlimited lift at every attitude.
+                        float linearLiftCoefficient = wingZeroLiftCoefficient +
+                            wingLiftSlopePerRadian * angleOfAttack;
+                        linearLiftCoefficient = Mathf.Clamp(linearLiftCoefficient, -1.5f, 1.5f);
+                        float stallBlend = Mathf.InverseLerp(
+                            wingStallAngle, wingStallAngle + 12f, angleDegrees);
+                        float postStallCoefficient = Mathf.Sign(linearLiftCoefficient) *
+                            wingPostStallCoefficient;
+                        float liftCoefficient = Mathf.Lerp(
+                            linearLiftCoefficient, postStallCoefficient, stallBlend);
+
+                        Vector3 liftDirection = Vector3.ProjectOnPlane(
+                            part.transform.up, surfaceVelocity.normalized);
+                        if (liftDirection.sqrMagnitude > 0.001f)
                         {
-                            Vector3 liftDirection = Vector3.ProjectOnPlane(transform.up, body.velocity.normalized);
-                            if (liftDirection.sqrMagnitude > 0.001f)
-                            {
-                                liftDirection.Normalize();
-                                float airDensity = AeroForgeAtmosphere.GetAirDensity(body.worldCenterOfMass.y);
-                                float lift = 0.5f * airDensity * speed * speed *
-                                    part.SurfaceArea * liftScale;
-                                lift = Mathf.Min(lift, maxLiftPerSurface);
-                                body.AddForceAtPosition(liftDirection * lift,
-                                    part.transform.position, ForceMode.Force);
-                                CurrentLiftForce += lift;
-                            }
+                            liftDirection.Normalize();
+                            float lift = surfaceDynamicPressure * part.SurfaceArea *
+                                liftCoefficient * liftScale;
+                            body.AddForceAtPosition(liftDirection * lift,
+                                part.transform.position, ForceMode.Force);
+                            CurrentLiftForce += lift;
+
+                            // Profile drag and lift-induced drag both rise with angle of
+                            // attack; the stall adds a substantial drag penalty.
+                            float profileCd = wingProfileDragCoefficient +
+                                0.08f * angleOfAttack * angleOfAttack +
+                                0.18f * stallBlend;
+                            float profileDrag = surfaceDynamicPressure *
+                                part.SurfaceArea * profileCd;
+                            float inducedDrag = surfaceDynamicPressure > 0.01f
+                                ? lift * lift / (surfaceDynamicPressure * part.SurfaceArea *
+                                    Mathf.PI * 5.5f * 0.8f)
+                                : 0f;
+                            body.AddForce(surfaceDragDirection * (profileDrag + inducedDrag),
+                                ForceMode.Force);
                         }
                         break;
+                    }
                 }
             }
 
-            if (hasWings && speed > 2f)
+            // Fuselage parasite drag is computed from dynamic pressure. The aircraft
+            // now reaches its speed by balancing thrust and drag, not by a speed clamp.
+            if (speed > 0.5f)
             {
-                float airDensity = AeroForgeAtmosphere.GetAirDensity(body.worldCenterOfMass.y);
-                float densityRatio = airDensity / AeroForgeAtmosphere.SeaLevelAirDensity;
-                body.AddForce(-body.velocity * speed * airDrag * densityRatio, ForceMode.Force);
+                float fuselageDrag = dynamicPressure * fuselageReferenceArea *
+                    fuselageDragCoefficient;
+                body.AddForce(dragDirection * fuselageDrag, ForceMode.Force);
             }
 
             AircraftLandingGear landingGear = GetComponent<AircraftLandingGear>();
             bool onLandingGear = landingGear != null && landingGear.IsGrounded;
 
-            // Extra takeoff lift is blended in only while the fixed-wing aircraft is
-            // rolling on its landing gear. It disappears as soon as the wheels leave
-            // the runway, so it cannot keep accelerating the aircraft upward in flight.
-            if (hasWings && liftingSurfaceCount > 0 && onLandingGear &&
-                speed > takeoffAssistStartSpeed)
+            // Fixed-wing control authority depends on airflow. Rotorcraft retain control
+            // at hover because rotor thrust can rotate the craft without forward airspeed.
+            float controlAuthority = Mathf.Clamp(dynamicPressure / 250f, 0f, 1.5f);
+            if (hasRotor)
+                controlAuthority = Mathf.Max(controlAuthority, 0.75f);
+
+            float pitchControl = onLandingGear && speed < 10f ? 0f : pitchInput;
+            float rollControl = onLandingGear && speed < 10f ? 0f : rollInput;
+            float yawControl = onLandingGear ? 0f : yawInput;
+
+            Vector3 control = new Vector3(pitchControl, yawControl, -rollControl);
+            float massAuthority = Mathf.Clamp(totalAircraftMass / 8f, 0.5f, 3f);
+            if (control.sqrMagnitude > 0.001f && controlAuthority > 0.001f)
             {
-                float takeoffBlend = Mathf.InverseLerp(
-                    takeoffAssistStartSpeed, takeoffAssistEndSpeed, speed);
-                float assistForce = totalAircraftMass * Physics.gravity.magnitude *
-                    takeoffAssistStrength * takeoffBlend;
-                body.AddForce(Vector3.up * assistForce, ForceMode.Force);
-                CurrentLiftForce += assistForce;
+                body.AddRelativeTorque(control * controlTorque *
+                    controlAuthority * massAuthority, ForceMode.Force);
             }
 
-            float groundControlFactor = onLandingGear && speed < 10f ? 0f : 1f;
-            float pitchControl = pitchInput * groundControlFactor;
-            float rollControl = rollInput * groundControlFactor;
-            float yawControl = onLandingGear ? 0f : yawInput * 0.65f;
-
-            // Use keyboard input as a desired rotation rate, not as a constant torque.
-            // The feedback controller also damps unwanted rotation when no key is held,
-            // keeping pitch/roll responsive on heavier high-thrust aircraft.
-            Vector3 desiredLocalAngularVelocity = new Vector3(
-                pitchControl * maxAngularSpeed,
-                yawControl * maxAngularSpeed,
-                -rollControl * maxAngularSpeed);
-            Vector3 currentLocalAngularVelocity =
-                transform.InverseTransformDirection(body.angularVelocity);
-            Vector3 angularVelocityError =
-                desiredLocalAngularVelocity - currentLocalAngularVelocity;
-            float controlAuthority = Mathf.Max(1f, body.mass / 8f);
-            Vector3 torque = angularVelocityError * controlTorque * controlAuthority;
-            body.AddRelativeTorque(torque, ForceMode.Force);
-
-            float maxSpeed = maxSpeedKmh / 3.6f;
-            if (body.velocity.sqrMagnitude > maxSpeed * maxSpeed)
-                body.velocity = body.velocity.normalized * maxSpeed;
-
-            float maxAngular = maxAngularSpeed;
-            if (body.angularVelocity.sqrMagnitude > maxAngular * maxAngular)
-                body.angularVelocity = body.angularVelocity.normalized * maxAngular;
-
-            Vector3 safePosition = body.position;
-            if (safePosition.y > maxAltitudeMeters)
+            // Airflow damps rotation gradually, but never commands the aircraft to level
+            // itself. With little or no airspeed, collision-induced rotation is preserved.
+            Vector3 localAngularVelocity = transform.InverseTransformDirection(body.angularVelocity);
+            float dampingTorqueScale = dynamicPressure *
+                aerodynamicAngularDamping * massAuthority;
+            if (dampingTorqueScale > 0.001f)
             {
-                safePosition.y = maxAltitudeMeters;
-                body.position = safePosition;
-                if (body.velocity.y > 0f)
-                    body.velocity = new Vector3(body.velocity.x, 0f, body.velocity.z);
+                body.AddRelativeTorque(-localAngularVelocity * dampingTorqueScale,
+                    ForceMode.Force);
             }
         }
     }

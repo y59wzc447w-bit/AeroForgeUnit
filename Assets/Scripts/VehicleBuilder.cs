@@ -726,6 +726,8 @@ namespace AeroForge
             // attached module masses, then use their weighted positions for balance.
             craftBody.mass = Mathf.Max(5f, EstimatedTotalMass);
             craftBody.centerOfMass = EstimatedCenterOfMassLocal;
+            // Recompute rotational inertia after updating module mass and balance.
+            craftBody.ResetInertiaTensor();
         }
 
         public void ClearParts()
