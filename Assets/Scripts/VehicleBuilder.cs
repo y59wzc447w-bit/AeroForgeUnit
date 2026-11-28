@@ -50,8 +50,43 @@ namespace AeroForge
         private int batteryIndex;
         private int engineIndex;
         private int wingBuilds;
+        private CraftPart selectedPart;
 
         public CraftController Controller => controller;
+        public CraftPart SelectedPart => selectedPart;
+        public string SelectedPartName => selectedPart == null ? "НЕТ ВЫБОРА" : selectedPart.name;
+        public float EstimatedTotalMass
+        {
+            get
+            {
+                float mass = craftBody != null ? craftBody.mass : 5f;
+                foreach (GameObject item in partObjects)
+                {
+                    if (item == null) continue;
+                    CraftPart part = item.GetComponent<CraftPart>();
+                    if (part != null && !part.IsDetached) mass += part.PartMass;
+                }
+                return mass;
+            }
+        }
+        public Vector3 EstimatedCenterOfMassLocal
+        {
+            get
+            {
+                if (craftBody == null || craftRoot == null) return Vector3.zero;
+                float total = craftBody.mass;
+                Vector3 weighted = craftBody.worldCenterOfMass * craftBody.mass;
+                foreach (GameObject item in partObjects)
+                {
+                    if (item == null) continue;
+                    CraftPart part = item.GetComponent<CraftPart>();
+                    if (part == null || part.IsDetached) continue;
+                    weighted += part.transform.position * part.PartMass;
+                    total += part.PartMass;
+                }
+                return craftRoot.InverseTransformPoint(weighted / Mathf.Max(0.1f, total));
+            }
+        }
         public Transform CraftRoot => craftRoot;
         public int PartCount
         {
@@ -288,6 +323,7 @@ namespace AeroForge
             module.AttachTo(craftBody, controller);
             controller.RegisterPart(module);
             partObjects.Add(part);
+            selectedPart = module;
 
             if (kind == PartKind.Rotor)
             {
@@ -299,6 +335,122 @@ namespace AeroForge
                 blade.GetComponent<Renderer>().sharedMaterial = detailMaterial;
                 blade.AddComponent<SoftBodyDeformer>();
             }
+        }
+
+        public bool SelectPart(int direction)
+        {
+            List<CraftPart> attached = GetAttachedPartsForWorkshop();
+            if (attached.Count == 0)
+            {
+                selectedPart = null;
+                return false;
+            }
+
+            int currentIndex = attached.IndexOf(selectedPart);
+            if (currentIndex < 0) currentIndex = direction >= 0 ? -1 : 0;
+            currentIndex = (currentIndex + (direction >= 0 ? 1 : attached.Count - 1)) % attached.Count;
+            selectedPart = attached[currentIndex];
+            return true;
+        }
+
+        public bool MoveSelected(Vector3 localDelta)
+        {
+            if (!CanBuild() || selectedPart == null || selectedPart.IsDetached) return false;
+            Vector3 worldDelta = craftRoot.TransformDirection(localDelta);
+            return selectedPart.SetAssemblyTransform(
+                selectedPart.transform.position + worldDelta,
+                selectedPart.transform.rotation, selectedPart.transform.localScale);
+        }
+
+        public bool RotateSelected(Vector3 localEulerDelta)
+        {
+            if (!CanBuild() || selectedPart == null || selectedPart.IsDetached) return false;
+            Quaternion rotation = selectedPart.transform.rotation * Quaternion.Euler(localEulerDelta);
+            return selectedPart.SetAssemblyTransform(
+                selectedPart.transform.position, rotation, selectedPart.transform.localScale);
+        }
+
+        public bool ScaleSelected(float scaleMultiplier)
+        {
+            if (!CanBuild() || selectedPart == null || selectedPart.IsDetached) return false;
+            Vector3 scale = Vector3.Max(Vector3.one * 0.08f,
+                selectedPart.transform.localScale * Mathf.Clamp(scaleMultiplier, 0.8f, 1.2f));
+            return selectedPart.SetAssemblyTransform(
+                selectedPart.transform.position, selectedPart.transform.rotation, scale);
+        }
+
+        public bool MirrorSelected()
+        {
+            if (!CanBuild() || selectedPart == null || selectedPart.IsDetached) return false;
+            Vector3 localPosition = craftRoot.InverseTransformPoint(selectedPart.transform.position);
+            localPosition.x = -localPosition.x;
+            CreatePart(selectedPart.Kind, localPosition, selectedPart.transform.localScale,
+                selectedPart.Strength, selectedPart.SurfaceArea, selectedPart.PartMass);
+            UpdateMass();
+            return true;
+        }
+
+        public bool RemoveSelected()
+        {
+            if (!CanBuild() || selectedPart == null || selectedPart.IsDetached) return false;
+            CraftPart target = selectedPart;
+            GameObject targetObject = target.gameObject;
+            target.DetachFromCraft();
+            partObjects.Remove(targetObject);
+            selectedPart = null;
+            targetObject.SetActive(false);
+            Destroy(targetObject);
+            UpdateMass();
+            return true;
+        }
+
+        public void ApplyPreset(int preset)
+        {
+            if (!CanBuild()) return;
+            ClearParts();
+
+            switch (Mathf.Clamp(preset, 0, 2))
+            {
+                case 0: // Trainer aircraft
+                    AddWingPair();
+                    AddEngine();
+                    AddEngine();
+                    AddTail();
+                    AddBattery();
+                    AddCamera();
+                    break;
+                case 1: // Quadcopter
+                    AddRotor();
+                    AddRotor();
+                    AddRotor();
+                    AddRotor();
+                    AddBattery();
+                    AddCamera();
+                    break;
+                case 2: // Glider
+                    AddWingPair();
+                    AddWingPair();
+                    AddTail();
+                    AddCamera();
+                    AddBattery();
+                    break;
+            }
+
+            SelectPart(-1);
+            SaveDesign();
+        }
+
+        private List<CraftPart> GetAttachedPartsForWorkshop()
+        {
+            List<CraftPart> attached = new List<CraftPart>();
+            foreach (GameObject item in partObjects)
+            {
+                if (item == null) continue;
+                CraftPart part = item.GetComponent<CraftPart>();
+                if (part != null && !part.IsDetached)
+                    attached.Add(part);
+            }
+            return attached;
         }
 
         private Material MaterialFor(PartKind kind, float strength = 0f, float area = 0f)
@@ -352,6 +504,7 @@ namespace AeroForge
                 }
             }
             partObjects.Clear();
+            selectedPart = null;
             rotorIndex = batteryIndex = engineIndex = wingBuilds = 0;
             UpdateMass();
         }

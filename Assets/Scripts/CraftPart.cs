@@ -180,6 +180,27 @@ namespace AeroForge
             return partBody;
         }
 
+        /// <summary>Edits position, rotation and size while the aircraft is in the workshop.</summary>
+        public bool SetAssemblyTransform(Vector3 worldPosition, Quaternion worldRotation, Vector3 worldScale)
+        {
+            if (IsDetached || !hasAttachment || partBody == null || !partBody.isKinematic)
+                return false;
+
+            transform.position = worldPosition;
+            transform.rotation = worldRotation;
+            transform.localScale = worldScale;
+
+            if (structuralJoint != null && craftBody != null)
+            {
+                structuralJoint.autoConfigureConnectedAnchor = false;
+                structuralJoint.anchor = Vector3.zero;
+                structuralJoint.connectedAnchor = craftBody.transform.InverseTransformPoint(worldPosition);
+                UpdateJointStrength();
+            }
+
+            return true;
+        }
+
         private void OnCollisionEnter(Collision collision)
         {
             if (IsDetached || owner == null) return;

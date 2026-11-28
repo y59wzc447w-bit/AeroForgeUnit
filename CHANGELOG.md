@@ -1,5 +1,15 @@
 # AeroForge changelog
 
+## v0.5.0 — 2026-11-28
+
+- Rebuilt the aircraft workshop panel with module selection, fine position adjustments, rotation, scaling, mirrored parts and module deletion.
+- Added Trainer, Quadcopter and Glider starter blueprints.
+- Added total aircraft mass and estimated center-of-mass readouts.
+- Saved designs now keep adjusted module transforms through the expanded workshop controls.
+- Updated public lobby game-version metadata to 0.5.0.
+
+ AeroForge changelog
+
 ## v0.4.0 — 2026-11-28
 
 - Added separate rigidbodies for aircraft modules, connected to the fuselage by breakable FixedJoints.
