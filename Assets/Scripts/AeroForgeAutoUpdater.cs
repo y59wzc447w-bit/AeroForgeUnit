@@ -307,8 +307,28 @@ namespace AeroForge
             try
             {
                 Directory.CreateDirectory(Application.temporaryCachePath);
-                File.Copy(updaterScriptPath, updaterLaunchPath, true);
-                WriteUpdaterLog("Copied updater script to temporary path: " + updaterLaunchPath);
+
+                // Windows PowerShell 5.1 reads UTF-8 scripts without a BOM as ANSI.
+                // Re-encode the staged copy with a UTF-8 BOM so Cyrillic messages and
+                // quoted strings are parsed correctly on every Windows locale.
+                string updaterScriptContents = File.ReadAllText(updaterScriptPath, Encoding.UTF8);
+                File.WriteAllText(updaterLaunchPath, updaterScriptContents, new UTF8Encoding(true));
+
+                byte[] encodingSignature = new byte[3];
+                using (FileStream stagedScript = new FileStream(
+                    updaterLaunchPath, FileMode.Open, FileAccess.Read, FileShare.Read))
+                {
+                    if (stagedScript.Read(encodingSignature, 0, encodingSignature.Length) != 3 ||
+                        encodingSignature[0] != 0xEF ||
+                        encodingSignature[1] != 0xBB ||
+                        encodingSignature[2] != 0xBF)
+                    {
+                        throw new InvalidDataException(
+                            "The staged PowerShell updater is not UTF-8 with BOM.");
+                    }
+                }
+
+                WriteUpdaterLog("Staged PowerShell updater as UTF-8 with BOM: " + updaterLaunchPath);
             }
             catch (Exception exception)
             {

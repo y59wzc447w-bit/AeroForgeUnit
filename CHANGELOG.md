@@ -1,5 +1,12 @@
 # AeroForge changelog
 
+## v0.6.21 — 2026-11-29
+
+- Fixed Windows PowerShell 5.1 updater parsing on non-English Windows locales by ensuring the installer script is UTF-8 with a byte-order mark (BOM).
+- The game now re-encodes and verifies the temporary updater script before launching PowerShell, rather than copying ambiguous UTF-8 bytes unchanged.
+- Shipped the standalone PowerShell updater with a UTF-8 BOM as an additional compatibility safeguard.
+- Updated public lobby game-version metadata to 0.6.21.
+
 ## v0.6.20 — 2026-11-29
 
 - Reworked aircraft flight physics around angle-of-attack lift curves, wing stall / post-stall lift loss, induced drag and fuselage parasite drag.
