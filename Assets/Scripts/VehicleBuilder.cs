@@ -38,11 +38,17 @@ namespace AeroForge
         private Transform modulesRoot;
         private Rigidbody craftBody;
         private CraftController controller;
+        private Material fuselageMaterial;
         private Material wingMaterial;
         private Material engineMaterial;
         private Material rotorMaterial;
         private Material batteryMaterial;
         private Material detailMaterial;
+        private Material glassMaterial;
+        private Material rubberMaterial;
+        private Material navRedMaterial;
+        private Material navGreenMaterial;
+        private Material whiteLightMaterial;
         private Material superEngineMaterial;
         private Material hyperEngineMaterial;
         private Material titanWingMaterial;
@@ -118,20 +124,26 @@ namespace AeroForge
 
         private void CreateMaterials()
         {
-            wingMaterial = MakeMaterial(new Color(0.15f, 0.48f, 0.82f));
-            engineMaterial = MakeMaterial(new Color(0.83f, 0.25f, 0.12f));
-            rotorMaterial = MakeMaterial(new Color(0.18f, 0.2f, 0.23f));
-            batteryMaterial = MakeMaterial(new Color(0.22f, 0.68f, 0.36f));
-            detailMaterial = MakeMaterial(new Color(0.92f, 0.72f, 0.18f));
-            superEngineMaterial = MakeMaterial(new Color(0.05f, 0.85f, 1f));
-            hyperEngineMaterial = MakeMaterial(new Color(1f, 0.12f, 0.68f));
-            titanWingMaterial = MakeMaterial(new Color(0.2f, 0.95f, 0.42f));
-            superRotorMaterial = MakeMaterial(new Color(1f, 0.78f, 0.08f));
+            fuselageMaterial = AeroForgeMaterials.CreateAircraftPaint(new Color(0.78f, 0.82f, 0.84f));
+            wingMaterial = AeroForgeMaterials.CreateAircraftPaint(new Color(0.16f, 0.31f, 0.43f));
+            engineMaterial = AeroForgeMaterials.CreateBrushedMetal(new Color(0.32f, 0.36f, 0.39f));
+            rotorMaterial = AeroForgeMaterials.CreateBrushedMetal(new Color(0.10f, 0.12f, 0.14f));
+            batteryMaterial = AeroForgeMaterials.CreateAircraftPaint(new Color(0.13f, 0.16f, 0.18f));
+            detailMaterial = AeroForgeMaterials.CreateBrushedMetal(new Color(0.66f, 0.70f, 0.72f));
+            glassMaterial = AeroForgeMaterials.CreateGlass(new Color(0.025f, 0.11f, 0.17f));
+            rubberMaterial = AeroForgeMaterials.CreateRubber();
+            navRedMaterial = AeroForgeMaterials.CreateEmissive(new Color(1f, 0.025f, 0.012f), 2.4f);
+            navGreenMaterial = AeroForgeMaterials.CreateEmissive(new Color(0.025f, 1f, 0.14f), 2f);
+            whiteLightMaterial = AeroForgeMaterials.CreateEmissive(new Color(0.85f, 0.94f, 1f), 1.8f);
+            superEngineMaterial = AeroForgeMaterials.CreateAircraftPaint(new Color(0.05f, 0.55f, 0.68f));
+            hyperEngineMaterial = AeroForgeMaterials.CreateAircraftPaint(new Color(0.63f, 0.08f, 0.38f));
+            titanWingMaterial = AeroForgeMaterials.CreateAircraftPaint(new Color(0.20f, 0.48f, 0.27f));
+            superRotorMaterial = AeroForgeMaterials.CreateBrushedMetal(new Color(0.62f, 0.43f, 0.08f));
         }
 
         private Material MakeMaterial(Color color)
         {
-            return AeroForgeMaterials.Create(color);
+            return AeroForgeMaterials.CreateAircraftPaint(color);
         }
 
         private void CreateCraftRoot()
@@ -154,20 +166,9 @@ namespace AeroForge
             modulesRoot.localPosition = Vector3.zero;
             modulesRoot.localRotation = Quaternion.identity;
 
-            GameObject fuselage = GameObject.CreatePrimitive(PrimitiveType.Cube);
-            fuselage.name = "Fuselage";
-            fuselage.transform.SetParent(craftRoot, false);
-            fuselage.transform.localScale = new Vector3(0.55f, 0.48f, 2.8f);
-            fuselage.GetComponent<Renderer>().sharedMaterial = detailMaterial;
-            fuselage.AddComponent<SoftBodyDeformer>();
-
-            GameObject nose = GameObject.CreatePrimitive(PrimitiveType.Sphere);
-            nose.name = "Nose";
-            nose.transform.SetParent(craftRoot, false);
-            nose.transform.localPosition = new Vector3(0f, 0.02f, 1.28f);
-            nose.transform.localScale = new Vector3(0.48f, 0.42f, 0.55f);
-            nose.GetComponent<Renderer>().sharedMaterial = wingMaterial;
-            nose.AddComponent<SoftBodyDeformer>();
+            AeroForgeModelFactory.CreateFuselage(craftRoot, fuselageMaterial, wingMaterial,
+                glassMaterial, detailMaterial, rubberMaterial, navRedMaterial,
+                navGreenMaterial, whiteLightMaterial);
         }
 
         public bool AddWingPair()
@@ -317,11 +318,17 @@ namespace AeroForge
             part.transform.rotation = craftRoot.rotation *
                 (localRotation.HasValue ? localRotation.Value : Quaternion.identity);
             part.transform.localScale = localScale;
-            part.AddComponent<SoftBodyDeformer>();
             Renderer partRenderer = part.GetComponent<Renderer>();
-            if (partRenderer != null)
-                partRenderer.sharedMaterial = customMaterial != null
-                    ? customMaterial : MaterialFor(kind, strength, area);
+            Material bodyMaterial = customMaterial != null
+                ? customMaterial : MaterialFor(kind, strength, area);
+            if (partRenderer != null) partRenderer.sharedMaterial = bodyMaterial;
+
+            bool verticalTail = kind == PartKind.Tail && localScale.y > localScale.x;
+            AeroForgeModelFactory.BuildPartAppearance(part, kind, verticalTail,
+                engineMaterial, rotorMaterial, batteryMaterial, detailMaterial,
+                glassMaterial, rubberMaterial, navRedMaterial, navGreenMaterial,
+                whiteLightMaterial);
+            part.AddComponent<SoftBodyDeformer>();
             CraftPart module = part.AddComponent<CraftPart>();
             module.Kind = kind;
             module.Strength = strength;
@@ -334,16 +341,8 @@ namespace AeroForge
             partObjects.Add(part);
             selectedPart = module;
 
-            if (kind == PartKind.Rotor)
-            {
-                GameObject blade = GameObject.CreatePrimitive(PrimitiveType.Cube);
-                blade.name = "Rotor Blade";
-                blade.transform.SetParent(part.transform, false);
-                blade.transform.localPosition = new Vector3(0f, 0.8f, 0f);
-                blade.transform.localScale = new Vector3(1.25f, 0.045f, 0.13f);
-                blade.GetComponent<Renderer>().sharedMaterial = detailMaterial;
-                blade.AddComponent<SoftBodyDeformer>();
-            }
+            // Visual-only hardware is added by AeroForgeModelFactory; the module root
+            // retains the only collider so decorative screws, wiring and blades cannot snag.
         }
 
         public bool SelectPart(int direction)

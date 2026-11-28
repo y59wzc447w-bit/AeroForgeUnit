@@ -1,5 +1,14 @@
 # AeroForge changelog
 
+## v0.6.5 — 2026-11-28
+
+- Replaced the blocky aircraft fuselage with a smoothed procedural shell, cockpit glazing, radome, service hatches, landing gear, wheels and navigation lights.
+- Added sculpted airfoil wing and tail meshes with ailerons, rudder hinges and visible rivets.
+- Added engine nacelles, intake and exhaust rings, spinner cones and animated three-blade propellers; quadcopter rotors now have motor housings and twin blades.
+- Added battery cell caps, retaining straps, terminals and cables, plus a camera lens, gimbal and housing screws.
+- Added subtle procedural paint, brushed-aluminium and rubber textures with more realistic metallic and gloss values.
+- Applied detailed models and textured finishes to inventory items placed in the world.
+
 ## v0.6.4 — 2026-11-28
 
 - Reworked aircraft physics around one compound Rigidbody for the complete assembled craft; wings, engines, rotors and payload no longer run as separately jointed rigidbodies.

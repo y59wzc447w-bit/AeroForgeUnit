@@ -444,25 +444,27 @@ namespace AeroForge
                 ? PrimitiveType.Cylinder : PrimitiveType.Cube;
             GameObject root = GameObject.CreatePrimitive(shape);
             root.name = AdminItemInventory.DisplayName(item);
-            root.transform.localScale = GetAdminItemSize(item);
+            Vector3 itemSize = GetAdminItemSize(item);
+            root.transform.localScale = itemSize;
 
             Color tint = GetAdminItemColor(item);
-            if (preview) tint = Color.Lerp(tint, Color.white, 0.28f);
-            Material material = AeroForgeMaterials.Create(tint);
+            if (preview) tint = Color.Lerp(tint, Color.white, 0.18f);
             Renderer rootRenderer = root.GetComponent<Renderer>();
             if (rootRenderer != null)
-                rootRenderer.sharedMaterial = material;
+                rootRenderer.sharedMaterial = AeroForgeMaterials.CreateAircraftPaint(tint);
 
-            if (item == AdminItemType.SuperRotor)
-            {
-                GameObject blade = GameObject.CreatePrimitive(PrimitiveType.Cube);
-                blade.name = "Super Rotor Blade";
-                blade.transform.SetParent(root.transform, false);
-                blade.transform.localPosition = new Vector3(0f, 4.4f, 0f);
-                blade.transform.localScale = new Vector3(1.15f, 0.25f, 0.12f);
-                Renderer bladeRenderer = blade.GetComponent<Renderer>();
-                if (bladeRenderer != null) bladeRenderer.sharedMaterial = material;
-            }
+            PartKind kind = item == AdminItemType.SuperRotor ? PartKind.Rotor
+                : (item == AdminItemType.TitanWing ? PartKind.Wing : PartKind.Engine);
+            Material metal = AeroForgeMaterials.CreateBrushedMetal(new Color(0.38f, 0.42f, 0.45f));
+            AeroForgeModelFactory.BuildPartAppearance(root, kind, false,
+                metal, AeroForgeMaterials.CreateBrushedMetal(new Color(0.12f, 0.14f, 0.16f)),
+                AeroForgeMaterials.CreateAircraftPaint(new Color(0.12f, 0.15f, 0.18f)),
+                metal, AeroForgeMaterials.CreateGlass(new Color(0.025f, 0.11f, 0.17f)),
+                AeroForgeMaterials.CreateRubber(),
+                AeroForgeMaterials.CreateEmissive(new Color(1f, 0.025f, 0.012f), 2.2f),
+                AeroForgeMaterials.CreateEmissive(new Color(0.025f, 1f, 0.14f), 2f),
+                AeroForgeMaterials.CreateEmissive(new Color(0.85f, 0.94f, 1f), 1.8f));
+            root.AddComponent<SoftBodyDeformer>();
 
             if (preview)
             {
