@@ -186,10 +186,12 @@ namespace AeroForge
             if (!CanBuild()) return false;
             wingBuilds++;
             float z = 0.35f - (wingBuilds - 1) * 0.45f;
-            CreatePart(PartKind.Wing, new Vector3(-1.0f, 0f, z),
-                new Vector3(2.15f, 0.12f, 0.72f), 0f, 1.65f, 1.25f);
-            CreatePart(PartKind.Wing, new Vector3(1.0f, 0f, z),
-                new Vector3(2.15f, 0.12f, 0.72f), 0f, 1.65f, 1.25f);
+            // Wider, deeper airfoils give the default Trainer enough wing area
+            // to leave the runway at a sensible speed without upgrade parts.
+            CreatePart(PartKind.Wing, new Vector3(-1.15f, 0f, z),
+                new Vector3(2.55f, 0.12f, 0.92f), 0f, 2.35f, 1.45f);
+            CreatePart(PartKind.Wing, new Vector3(1.15f, 0f, z),
+                new Vector3(2.55f, 0.12f, 0.92f), 0f, 2.35f, 1.45f);
             UpdateMass();
             return true;
         }
@@ -201,7 +203,7 @@ namespace AeroForge
             float x = engineIndex % 2 == 0 ? 0.52f : -0.52f;
             float z = -0.95f - (engineIndex - 1) * 0.35f;
             CreatePart(PartKind.Engine, new Vector3(x, 0.05f, z),
-                new Vector3(0.5f, 0.48f, 0.8f), 320f, 0f, 2.2f);
+                new Vector3(0.5f, 0.48f, 0.8f), 380f, 0f, 2.3f);
             UpdateMass();
             return true;
         }

@@ -1,5 +1,13 @@
 # AeroForge changelog
 
+## v0.6.14 — 2026-11-28
+
+- Improved the default Trainer's takeoff performance with larger wing surfaces and a higher baseline lift coefficient.
+- Increased standard engine output slightly and set the default throttle to 100%; the aircraft-wide acceleration limiter still protects high-power builds.
+- Reduced aerodynamic drag slightly so the Trainer can accelerate and maintain flying speed more reliably.
+- Updated public lobby game-version metadata to 0.6.14.
+
+
 ## v0.6.13 — 2026-11-28
 
 - Fixed the main-menu updater status being hidden after a manual update check.

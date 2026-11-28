@@ -8,13 +8,13 @@ namespace AeroForge
     {
         [Header("Flight tuning")]
         [SerializeField] private float controlTorque = 22f;
-        [SerializeField] private float airDrag = 0.014f;
-        [SerializeField, Range(0f, 1f)] private float throttle = 0.85f;
+        [SerializeField] private float airDrag = 0.010f;
+        [SerializeField, Range(0f, 1f)] private float throttle = 1f;
         [SerializeField] private float throttleChangeRate = 0.45f;
         [SerializeField] private float engineThrustScale = 0.48f;
         [SerializeField] private float maxEngineAcceleration = 18f;
         [SerializeField] private float rotorThrustScale = 1.15f;
-        [SerializeField] private float liftScale = 0.58f;
+        [SerializeField] private float liftScale = 0.95f;
         [SerializeField] private float gliderLaunchSpeed = 22f;
         [SerializeField] private float maxSpeedKmh = 250f;
         [SerializeField] private float maxAngularSpeed = 0.8f;
