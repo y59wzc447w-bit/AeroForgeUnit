@@ -123,8 +123,80 @@ namespace AeroForge
             // Start with a flyable trainer by default, while restoring the player's
             // saved aircraft whenever a valid non-empty design exists.
             bool restored = PlayerPrefs.HasKey(SaveKey) && LoadDesign();
+            if (restored && IsLegacyTrainerPreset())
+            {
+                // Older saved default Trainers used undersized wings and weak takeoff
+                // tuning. Upgrade only the exact stock layout; custom designs are kept.
+                ApplyPreset(0);
+                return;
+            }
+
             if (!restored || PartCount == 0)
                 ApplyPreset(0);
+        }
+
+        private bool IsLegacyTrainerPreset()
+        {
+            List<CraftPart> attached = GetAttachedPartsForWorkshop();
+            if (attached.Count != 8) return false;
+
+            int wingCount = 0;
+            int engineCount = 0;
+            int tailCount = 0;
+            int batteryCount = 0;
+            int cameraCount = 0;
+            bool leftWing = false;
+            bool rightWing = false;
+            bool leftEngine = false;
+            bool rightEngine = false;
+
+            foreach (CraftPart part in attached)
+            {
+                if (part == null) return false;
+                Vector3 position = part.transform.localPosition;
+                Vector3 scale = part.transform.localScale;
+
+                switch (part.Kind)
+                {
+                    case PartKind.Wing:
+                        wingCount++;
+                        if (Mathf.Abs(part.SurfaceArea - 1.65f) < 0.05f &&
+                            Vector3.Distance(scale, new Vector3(2.15f, 0.12f, 0.72f)) < 0.05f)
+                        {
+                            if (Vector3.Distance(position, new Vector3(-1f, 0f, 0.35f)) < 0.05f)
+                                leftWing = true;
+                            if (Vector3.Distance(position, new Vector3(1f, 0f, 0.35f)) < 0.05f)
+                                rightWing = true;
+                        }
+                        break;
+
+                    case PartKind.Engine:
+                        engineCount++;
+                        if (Mathf.Abs(part.Strength - 320f) < 0.5f &&
+                            Mathf.Abs(part.PartMass - 2.2f) < 0.05f)
+                        {
+                            if (Vector3.Distance(position, new Vector3(-0.52f, 0.05f, -0.95f)) < 0.05f)
+                                leftEngine = true;
+                            if (Vector3.Distance(position, new Vector3(0.52f, 0.05f, -1.3f)) < 0.05f)
+                                rightEngine = true;
+                        }
+                        break;
+
+                    case PartKind.Tail:
+                        tailCount++;
+                        break;
+                    case PartKind.Battery:
+                        batteryCount++;
+                        break;
+                    case PartKind.Camera:
+                        cameraCount++;
+                        break;
+                }
+            }
+
+            return wingCount == 2 && engineCount == 2 && tailCount == 2 &&
+                   batteryCount == 1 && cameraCount == 1 &&
+                   leftWing && rightWing && leftEngine && rightEngine;
         }
 
         private void CreateMaterials()
