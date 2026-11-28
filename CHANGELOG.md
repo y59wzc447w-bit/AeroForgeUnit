@@ -1,5 +1,13 @@
 # AeroForge changelog
 
+## v0.3.9 — 2026-11-28
+
+- Improved Soft Body by tessellating simple meshes so collision dents are local and clearly visible instead of only moving a few corner vertices.
+- Added convex MeshCollider deformation and periodic PhysX recooking for eligible dynamic meshes (up to Unity's 255-triangle convex limit).
+- Aircraft fuselage, nose, modules and rotor blades now keep their primitive collision shapes or use deformable convex mesh collision where supported.
+- Increased impact response and permanent dent strength for a more visible soft-body effect.
+- Updated public lobby game-version metadata to 0.3.9.
+
 ## v0.3.8 — 2026-11-28
 
 - Added a spring-mass Soft Body surface solver for aircraft modules, fuselage, nose, rotor blades and Creative Editor props.

@@ -395,7 +395,7 @@ namespace AeroForge
                     breakable.ActivatePhysics();
                 }
                 ConnectNearbyObjects();
-                statusMessage = "Soft Body включён: поверхности мнутся, пружинят и разрушаются";
+                statusMessage = "Soft Body включён: сетка и выпуклые коллайдеры деформируются, детали пружинят и разрушаются";
             }
             else
             {

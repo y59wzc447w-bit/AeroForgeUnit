@@ -3,8 +3,8 @@ using UnityEngine;
 namespace AeroForge
 {
     /// <summary>
-    /// Lightweight impact damage, visible mesh denting and debris fracture for editor props.
-    /// This is an arcade approximation, not a full soft-body solver.
+    /// Impact damage, spring-mass mesh deformation and debris fracture for editor props.
+    /// The deformer updates convex mesh collision where Unity's dynamic collider limits allow it.
     /// </summary>
     public sealed class BreakableProp : MonoBehaviour
     {
