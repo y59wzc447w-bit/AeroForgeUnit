@@ -1,5 +1,15 @@
 # AeroForge changelog
 
+## v0.6.0 — 2026-11-28
+
+- Added four procedural flight test maps: Airport, Desert, Canyon and City.
+- Added ramps, hangars, buildings, canyon walls, runway markers and colored checkpoint gates with physical colliders.
+- Added five sequential checkpoints per map and a timed route-completion HUD.
+- Added a map selection screen before entering the aircraft workshop.
+- Updated public lobby game-version metadata to 0.6.0.
+
+ AeroForge changelog
+
 ## v0.5.0 — 2026-11-28
 
 - Rebuilt the aircraft workshop panel with module selection, fine position adjustments, rotation, scaling, mirrored parts and module deletion.

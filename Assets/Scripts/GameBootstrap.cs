@@ -10,6 +10,12 @@ namespace AeroForge
         private bool gameStarted;
         private bool showMultiplayerMenu;
         private bool showSettings;
+        private bool showMapSelection;
+        private int selectedTestMap;
+        private int checkpointProgress;
+        private int checkpointCount;
+        private float mapStartedAt;
+        private float mapCompletedAt;
         private string multiplayerLobbyName = "AeroForge Room";
         private string multiplayerStatus = "Загружаю список открытых комнат...";
         private Vector2 multiplayerLobbyScroll;
@@ -214,7 +220,11 @@ namespace AeroForge
                 Destroy(menuPreview.gameObject);
             }
 
-            CreateEnvironment();
+            checkpointProgress = 0;
+            checkpointCount = TestRangeMapBuilder.GetCheckpointCount(selectedTestMap);
+            mapStartedAt = Time.time;
+            mapCompletedAt = 0f;
+            TestRangeMapBuilder.Build(selectedTestMap);
             GameObject builderObject = new GameObject("Vehicle Builder");
             builder = builderObject.AddComponent<VehicleBuilder>();
             builder.Initialize();
@@ -449,6 +459,63 @@ namespace AeroForge
             return texture;
         }
 
+        public void RegisterCheckpoint(int checkpointId)
+        {
+            if (!gameStarted || checkpointId != checkpointProgress + 1 ||
+                checkpointId > checkpointCount || mapCompletedAt > 0f)
+                return;
+
+            checkpointProgress = checkpointId;
+            if (checkpointProgress >= checkpointCount)
+                mapCompletedAt = Time.time;
+        }
+
+        private void DrawMapSelectionMenu()
+        {
+            EnsureStyles();
+            GUI.DrawTexture(new Rect(0f, 0f, Screen.width, Screen.height), overlayTexture);
+            float panelWidth = Mathf.Min(620f, Screen.width - 32f);
+            float panelHeight = Mathf.Min(660f, Screen.height - 32f);
+            Rect panel = new Rect((Screen.width - panelWidth) * 0.5f,
+                (Screen.height - panelHeight) * 0.5f, panelWidth, panelHeight);
+            GUI.Box(panel, GUIContent.none, menuPanelStyle);
+
+            GUILayout.BeginArea(new Rect(panel.x + 38f, panel.y + 24f,
+                panel.width - 76f, panel.height - 48f));
+            GUILayout.BeginHorizontal();
+            if (GUILayout.Button("← НАЗАД", menuExitButtonStyle, GUILayout.Width(136f)))
+                showMapSelection = false;
+            GUILayout.FlexibleSpace();
+            GUILayout.EndHorizontal();
+
+            GUILayout.Space(10f);
+            GUILayout.Label("КАРТЫ ИСПЫТАНИЙ", menuTitleStyle, GUILayout.Height(58f));
+            GUILayout.Label("Выбери полигон, собери аппарат и пройди пять контрольных ворот.",
+                menuBodyStyle, GUILayout.MinHeight(45f));
+
+            for (int i = 0; i < TestRangeMapBuilder.MapCount; i++)
+            {
+                bool selected = selectedTestMap == i;
+                if (GUILayout.Button((selected ? "▶  " : "") + TestRangeMapBuilder.GetMapName(i),
+                    selected ? menuButtonStyle : menuExitButtonStyle, GUILayout.Height(42f)))
+                    selectedTestMap = i;
+                GUILayout.Label(TestRangeMapBuilder.GetMapDescription(i), hintStyle,
+                    GUILayout.MinHeight(24f));
+                GUILayout.Space(4f);
+            }
+
+            GUILayout.FlexibleSpace();
+            GUILayout.Label("ВЫБРАНО: " + TestRangeMapBuilder.GetMapName(selectedTestMap),
+                menuSubtitleStyle);
+            if (GUILayout.Button("СОБРАТЬ САМОЛЁТ НА ЭТОЙ КАРТЕ", menuButtonStyle,
+                GUILayout.Height(46f)))
+            {
+                showMapSelection = false;
+                BeginGame();
+            }
+            GUILayout.EndArea();
+        }
+
         private void DrawMainMenu()
         {
             EnsureStyles();
@@ -472,8 +539,8 @@ namespace AeroForge
                 menuBodyStyle, GUILayout.Height(58f));
             GUILayout.Space(18f);
 
-            if (GUILayout.Button("КОНСТРУКТОР САМОЛЁТОВ", menuButtonStyle))
-                BeginGame();
+            if (GUILayout.Button("КОНСТРУКТОР И КАРТЫ ИСПЫТАНИЙ", menuButtonStyle))
+                showMapSelection = true;
 
             GUILayout.Space(10f);
             if (GUILayout.Button("СВОБОДНЫЙ РЕДАКТОР", menuButtonStyle))
@@ -734,6 +801,7 @@ namespace AeroForge
             if (!gameStarted)
             {
                 if (showMultiplayerMenu) DrawMultiplayerMenu();
+                else if (showMapSelection) DrawMapSelectionMenu();
                 else if (showSettings) DrawSettingsMenu();
                 else DrawMainMenu();
                 return;
@@ -824,6 +892,12 @@ namespace AeroForge
                 GUILayout.Label(craft.SpeedKmh.ToString("0") + "  км/ч", menuTitleStyle, GUILayout.Height(48f));
                 GUILayout.Label("ВЫСОТА  " + craft.Altitude.ToString("0.0") + " м", labelStyle);
                 GUILayout.Label("МОДУЛЕЙ  " + builder.PartCount + "  •  ДВИГАТЕЛИ / КРЫЛЬЯ", hintStyle);
+                GUILayout.Label(TestRangeMapBuilder.GetMapName(selectedTestMap) + "  •  КП " +
+                    checkpointProgress + "/" + checkpointCount, menuSubtitleStyle);
+                float elapsed = (mapCompletedAt > 0f ? mapCompletedAt : Time.time) - mapStartedAt;
+                GUILayout.Label(mapCompletedAt > 0f
+                    ? "МАРШРУТ ПРОЙДЕН  •  " + elapsed.ToString("0.0") + " сек"
+                    : "ВРЕМЯ  " + elapsed.ToString("0.0") + " сек", hintStyle);
                 GUILayout.EndVertical();
                 GUILayout.Space(8f);
                 if (GUILayout.Button("ВЕРНУТЬСЯ В КОНСТРУКТОР", menuExitButtonStyle)) craft.SetFlightEnabled(false);
