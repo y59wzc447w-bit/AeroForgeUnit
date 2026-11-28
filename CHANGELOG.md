@@ -1,5 +1,12 @@
 # AeroForge changelog
 
+## v0.6.8 — 2026-11-28
+
+- Improved fixed-wing takeoff: stronger baseline engine output and higher default throttle.
+- Increased aerodynamic lift and glider launch speed so conventional aircraft can reach flying speed more easily.
+- Vertical tail fins are no longer counted as horizontal lifting surfaces; only wings and horizontal tail planes generate lift.
+- Updated public lobby game-version metadata to 0.6.8.
+
 ## v0.6.7 — 2026-11-28
 
 - Fixed hyper-engine handling: total engine thrust is limited by aircraft mass to preserve controllable acceleration.

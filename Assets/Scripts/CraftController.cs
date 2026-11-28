@@ -9,12 +9,12 @@ namespace AeroForge
         [Header("Flight tuning")]
         [SerializeField] private float controlTorque = 22f;
         [SerializeField] private float airDrag = 0.014f;
-        [SerializeField] private float throttle = 0.72f;
-        [SerializeField] private float engineThrustScale = 0.34f;
+        [SerializeField] private float throttle = 0.85f;
+        [SerializeField] private float engineThrustScale = 0.48f;
         [SerializeField] private float maxEngineAcceleration = 18f;
         [SerializeField] private float rotorThrustScale = 1.15f;
-        [SerializeField] private float liftScale = 0.32f;
-        [SerializeField] private float gliderLaunchSpeed = 18f;
+        [SerializeField] private float liftScale = 0.58f;
+        [SerializeField] private float gliderLaunchSpeed = 22f;
         [SerializeField] private float maxSpeedKmh = 250f;
         [SerializeField] private float maxAngularSpeed = 0.8f;
         [SerializeField] private float maxAltitudeMeters = 20000f;
@@ -270,6 +270,16 @@ namespace AeroForge
             breakable.ActivatePhysics();
         }
 
+        private static bool IsHorizontalLiftingSurface(CraftPart part)
+        {
+            if (part == null) return false;
+            if (part.Kind == PartKind.Wing) return true;
+            if (part.Kind != PartKind.Tail) return false;
+
+            Vector3 size = part.transform.localScale;
+            return size.y <= size.x;
+        }
+
         private void FixedUpdate()
         {
             if (!flightEnabled) return;
@@ -287,7 +297,8 @@ namespace AeroForge
             foreach (CraftPart part in parts)
             {
                 if (part == null || part.IsDetached) continue;
-                if (part.Kind == PartKind.Wing || part.Kind == PartKind.Tail)
+                // A vertical stabilizer is not a horizontal lifting surface.
+                if (IsHorizontalLiftingSurface(part))
                     liftingSurfaceCount++;
             }
 
@@ -305,7 +316,7 @@ namespace AeroForge
                 ? Mathf.Min(1f, safeTotalThrust / requestedEngineThrust) : 1f;
 
             // Give the complete aircraft enough available lift to exceed its full weight.
-            float maxLiftPerSurface = totalAircraftMass * Physics.gravity.magnitude * 1.65f
+            float maxLiftPerSurface = totalAircraftMass * Physics.gravity.magnitude * 1.9f
                 / Mathf.Max(1, liftingSurfaceCount);
 
             foreach (CraftPart part in parts)
@@ -331,6 +342,8 @@ namespace AeroForge
 
                     case PartKind.Wing:
                     case PartKind.Tail:
+                        if (!IsHorizontalLiftingSurface(part))
+                            break;
                         hasWings = true;
                         if (speed > 1.5f)
                         {

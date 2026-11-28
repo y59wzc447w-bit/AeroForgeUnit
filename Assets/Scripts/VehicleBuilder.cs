@@ -201,7 +201,7 @@ namespace AeroForge
             float x = engineIndex % 2 == 0 ? 0.52f : -0.52f;
             float z = -0.95f - (engineIndex - 1) * 0.35f;
             CreatePart(PartKind.Engine, new Vector3(x, 0.05f, z),
-                new Vector3(0.5f, 0.48f, 0.8f), 250f, 0f, 2.2f);
+                new Vector3(0.5f, 0.48f, 0.8f), 320f, 0f, 2.2f);
             UpdateMass();
             return true;
         }
