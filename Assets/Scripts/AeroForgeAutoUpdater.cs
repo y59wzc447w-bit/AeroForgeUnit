@@ -1,0 +1,256 @@
+using System;
+using System.Collections;
+using System.Diagnostics;
+using System.IO;
+using UnityEngine;
+using UnityEngine.Networking;
+
+namespace AeroForge
+{
+    /// <summary>
+    /// Checks the latest stable GitHub release and hands installation to a separate
+    /// PowerShell process so the Windows player can close before its files are replaced.
+    /// </summary>
+    public sealed class AeroForgeAutoUpdater : MonoBehaviour
+    {
+        private const string ReleaseApiUrl =
+            "https://api.github.com/repos/y59wzc447w-bit/AeroForgeUnit/releases/latest";
+        private const string ExpectedArchivePrefix = "AeroForge-v";
+        private const string ExpectedArchiveSuffix = "-Windows-x64.zip";
+
+        [Serializable]
+        private sealed class GitHubRelease
+        {
+            public string tag_name;
+            public string html_url;
+            public bool draft;
+            public bool prerelease;
+            public ReleaseAsset[] assets;
+        }
+
+        [Serializable]
+        private sealed class ReleaseAsset
+        {
+            public string name;
+            public string browser_download_url;
+        }
+
+        public bool IsChecking { get; private set; }
+        public bool IsDownloading { get; private set; }
+        public bool UpdateAvailable { get; private set; }
+        public string LatestVersion { get; private set; } = "";
+        public string StatusMessage { get; private set; } = "Проверка обновлений при запуске...";
+
+        private string downloadUrl;
+        private string releasePageUrl;
+
+        private void Start()
+        {
+            if (Application.platform == RuntimePlatform.WindowsPlayer)
+                CheckForUpdates();
+            else
+                StatusMessage = "Автообновление доступно в Windows-сборке игры.";
+        }
+
+        public void CheckForUpdates()
+        {
+            if (Application.platform != RuntimePlatform.WindowsPlayer)
+            {
+                StatusMessage = "Автообновление доступно в Windows-сборке игры.";
+                return;
+            }
+
+            if (IsChecking || IsDownloading) return;
+            StartCoroutine(CheckForUpdatesRoutine());
+        }
+
+        private IEnumerator CheckForUpdatesRoutine()
+        {
+            IsChecking = true;
+            UpdateAvailable = false;
+            StatusMessage = "Проверяю наличие новой версии...";
+
+            using (UnityWebRequest request = UnityWebRequest.Get(ReleaseApiUrl))
+            {
+                request.SetRequestHeader("User-Agent", "AeroForge-AutoUpdater");
+                request.SetRequestHeader("Accept", "application/vnd.github+json");
+                request.timeout = 25;
+                yield return request.SendWebRequest();
+
+                if (request.result != UnityWebRequest.Result.Success)
+                {
+                    StatusMessage = "Не удалось проверить обновления. Проверь интернет-соединение.";
+                    IsChecking = false;
+                    yield break;
+                }
+
+                GitHubRelease release = null;
+                try
+                {
+                    release = JsonUtility.FromJson<GitHubRelease>(request.downloadHandler.text);
+                }
+                catch (Exception)
+                {
+                    // A malformed or changed GitHub response is handled as an unavailable update.
+                }
+
+                if (release == null || string.IsNullOrEmpty(release.tag_name) ||
+                    release.draft || release.prerelease)
+                {
+                    StatusMessage = "Не удалось прочитать информацию о последнем релизе.";
+                    IsChecking = false;
+                    yield break;
+                }
+
+                Version latest;
+                Version current;
+                if (!TryParseVersion(release.tag_name, out latest) ||
+                    !TryParseVersion(Application.version, out current))
+                {
+                    StatusMessage = "Не удалось сравнить версии игры.";
+                    IsChecking = false;
+                    yield break;
+                }
+
+                LatestVersion = latest.ToString();
+                releasePageUrl = release.html_url;
+                if (latest <= current)
+                {
+                    StatusMessage = "Установлена последняя версия v" + Application.version;
+                    IsChecking = false;
+                    yield break;
+                }
+
+                string expectedName = ExpectedArchivePrefix + LatestVersion + ExpectedArchiveSuffix;
+                if (release.assets != null)
+                {
+                    foreach (ReleaseAsset asset in release.assets)
+                    {
+                        if (asset != null && string.Equals(asset.name, expectedName,
+                            StringComparison.OrdinalIgnoreCase) &&
+                            !string.IsNullOrEmpty(asset.browser_download_url))
+                        {
+                            downloadUrl = asset.browser_download_url;
+                            break;
+                        }
+                    }
+                }
+
+                if (string.IsNullOrEmpty(downloadUrl))
+                {
+                    StatusMessage = "Найдена v" + LatestVersion +
+                        ", но ZIP-архив релиза пока не опубликован.";
+                    IsChecking = false;
+                    yield break;
+                }
+
+                UpdateAvailable = true;
+                StatusMessage = "Доступно обновление v" + LatestVersion + ".";
+            }
+
+            IsChecking = false;
+        }
+
+        public void DownloadAndInstall()
+        {
+            if (!UpdateAvailable || IsDownloading || IsChecking) return;
+            if (Application.platform != RuntimePlatform.WindowsPlayer)
+            {
+                StatusMessage = "Установка обновлений поддерживается в Windows-сборке.";
+                return;
+            }
+
+            StartCoroutine(DownloadAndInstallRoutine());
+        }
+
+        private IEnumerator DownloadAndInstallRoutine()
+        {
+            IsDownloading = true;
+            StatusMessage = "Скачиваю AeroForge v" + LatestVersion + "...";
+
+            byte[] archiveBytes = null;
+            using (UnityWebRequest request = UnityWebRequest.Get(downloadUrl))
+            {
+                request.downloadHandler = new DownloadHandlerBuffer();
+                request.timeout = 600;
+                yield return request.SendWebRequest();
+
+                if (request.result != UnityWebRequest.Result.Success ||
+                    request.downloadHandler == null ||
+                    request.downloadHandler.data == null ||
+                    request.downloadHandler.data.Length < 1024)
+                {
+                    StatusMessage = "Не удалось скачать обновление. Попробуй ещё раз.";
+                    IsDownloading = false;
+                    yield break;
+                }
+
+                archiveBytes = request.downloadHandler.data;
+            }
+
+            string installDirectory = Directory.GetParent(Application.dataPath).FullName;
+            string executablePath = Path.Combine(installDirectory, "AeroForge.exe");
+            string updaterScriptPath = Path.Combine(installDirectory, "AeroForgeUpdater.ps1");
+
+            if (!File.Exists(executablePath) || !File.Exists(updaterScriptPath))
+            {
+                StatusMessage = "Автообновление включено с v" + Application.version +
+                    ". Эту версию нужно один раз установить вручную.";
+                IsDownloading = false;
+                yield break;
+            }
+
+            string archivePath = Path.Combine(Application.temporaryCachePath,
+                "AeroForgeUpdate-" + LatestVersion + ".zip");
+
+            try
+            {
+                Directory.CreateDirectory(Application.temporaryCachePath);
+                File.WriteAllBytes(archivePath, archiveBytes);
+
+                string arguments =
+                    "-NoLogo -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File " +
+                    QuoteArgument(updaterScriptPath) +
+                    " -ZipPath " + QuoteArgument(archivePath) +
+                    " -InstallDir " + QuoteArgument(installDirectory) +
+                    " -ExePath " + QuoteArgument(executablePath) +
+                    " -ProcessId " + Process.GetCurrentProcess().Id;
+
+                ProcessStartInfo startInfo = new ProcessStartInfo
+                {
+                    FileName = "powershell.exe",
+                    Arguments = arguments,
+                    WorkingDirectory = installDirectory,
+                    UseShellExecute = false,
+                    CreateNoWindow = true
+                };
+
+                Process updaterProcess = Process.Start(startInfo);
+                if (updaterProcess == null)
+                    throw new InvalidOperationException("Не удалось запустить установщик обновления.");
+
+                StatusMessage = "Обновление скачано. Закрываю игру и устанавливаю файлы...";
+                IsDownloading = false;
+                Application.Quit();
+            }
+            catch (Exception exception)
+            {
+                StatusMessage = "Не удалось запустить установку: " + exception.Message;
+                IsDownloading = false;
+            }
+        }
+
+        private static bool TryParseVersion(string value, out Version version)
+        {
+            string normalized = (value ?? "").Trim();
+            if (normalized.StartsWith("v", StringComparison.OrdinalIgnoreCase))
+                normalized = normalized.Substring(1);
+            return Version.TryParse(normalized, out version);
+        }
+
+        private static string QuoteArgument(string value)
+        {
+            return "\"" + (value ?? "").Replace("\\", "\\\\").Replace("\"", "\\\"") + "\"";
+        }
+    }
+}

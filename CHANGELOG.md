@@ -1,5 +1,13 @@
 # AeroForge changelog
 
+## v0.6.9 — 2026-11-28
+
+- Added automatic update checks against the latest stable GitHub release on Windows startup.
+- Added in-game check / install controls in the main menu, settings and flight HUD.
+- Updates are downloaded from the official release ZIP and installed by a separate PowerShell process after the player exits; the game restarts automatically after installation.
+- The updater requests administrator permission only if the installation folder is protected and leaves Unity save data untouched.
+- Updated public lobby game-version metadata to 0.6.9.
+
 ## v0.6.8 — 2026-11-28
 
 - Improved fixed-wing takeoff: stronger baseline engine output and higher default throttle.

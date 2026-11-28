@@ -63,6 +63,12 @@ jobs:
           buildsPath: build
           allowDirtyBuild: true
 
+      - name: Include Windows auto-updater
+        shell: bash
+        run: |
+          test -f Tools/AeroForgeUpdater.ps1
+          cp Tools/AeroForgeUpdater.ps1 build/StandaloneWindows64/AeroForgeUpdater.ps1
+
       - name: Package Windows player
         shell: bash
         env:

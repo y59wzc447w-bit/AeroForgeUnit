@@ -25,6 +25,7 @@ namespace AeroForge
         private readonly HashSet<int> menuRootInstanceIds = new HashSet<int>();
         private GameObject adminPlacementPreview;
         private AdminItemType? placingAdminItem;
+        private AeroForgeAutoUpdater autoUpdater;
         private Quaternion adminPlacementRotation = Quaternion.identity;
 
         public bool IsGameStarted => gameStarted;
@@ -58,6 +59,7 @@ namespace AeroForge
 
         private void Start()
         {
+            autoUpdater = gameObject.AddComponent<AeroForgeAutoUpdater>();
             if (AdminItemInventory.Instance == null)
                 gameObject.AddComponent<AdminItemInventory>();
             AdminAbusePanel adminPanel = gameObject.AddComponent<AdminAbusePanel>();
@@ -598,16 +600,44 @@ namespace AeroForge
             GUILayout.EndHorizontal();
         }
 
+        private void DrawUpdateControls(GUIStyle style, bool showStatus)
+        {
+            if (autoUpdater == null) return;
+
+            bool previousEnabled = GUI.enabled;
+            GUI.enabled = previousEnabled && !autoUpdater.IsChecking && !autoUpdater.IsDownloading;
+
+            string buttonLabel = autoUpdater.IsDownloading
+                ? "СКАЧИВАЮ ОБНОВЛЕНИЕ..."
+                : (autoUpdater.IsChecking ? "ПРОВЕРЯЮ ОБНОВЛЕНИЯ..."
+                    : (autoUpdater.UpdateAvailable
+                        ? "УСТАНОВИТЬ v" + autoUpdater.LatestVersion
+                        : "ПРОВЕРИТЬ ОБНОВЛЕНИЯ"));
+
+            if (GUILayout.Button(buttonLabel, style, GUILayout.Height(32f)))
+            {
+                if (autoUpdater.UpdateAvailable)
+                    autoUpdater.DownloadAndInstall();
+                else
+                    autoUpdater.CheckForUpdates();
+            }
+
+            GUI.enabled = previousEnabled;
+            if (showStatus)
+                GUILayout.Label(autoUpdater.StatusMessage, hintStyle, GUILayout.MinHeight(20f));
+        }
+
         private void DrawSessionMenuButton()
         {
-            GUI.Box(new Rect(Screen.width - 244f, 18f, 226f, 128f), GUIContent.none,
+            GUI.Box(new Rect(Screen.width - 244f, 18f, 226f, 174f), GUIContent.none,
                 menuPanelStyle);
-            GUILayout.BeginArea(new Rect(Screen.width - 230f, 27f, 198f, 110f));
+            GUILayout.BeginArea(new Rect(Screen.width - 230f, 27f, 198f, 156f));
             GUILayout.Label("ГРАФИКА  " + AeroForgeGraphics.CurrentPresetName, menuSubtitleStyle);
             GUILayout.Label("AEROFORGE  v" + Application.version, hintStyle);
             if (GUILayout.Button("← В ГЛАВНОЕ МЕНЮ", menuExitButtonStyle,
                 GUILayout.Height(34f)))
                 ReturnToMainMenu();
+            DrawUpdateControls(menuExitButtonStyle, false);
             GUILayout.EndArea();
         }
 
@@ -892,6 +922,8 @@ namespace AeroForge
                 showSettings = true;
 
             GUILayout.Space(8f);
+            DrawUpdateControls(menuExitButtonStyle, true);
+
             if (GUILayout.Button("ВЫХОД", menuExitButtonStyle))
                 Application.Quit();
 
@@ -942,6 +974,9 @@ namespace AeroForge
             string screenMode = Screen.fullScreen ? "ПОЛНЫЙ ЭКРАН: ВКЛ" : "ПОЛНЫЙ ЭКРАН: ВЫКЛ";
             if (GUILayout.Button(screenMode, menuExitButtonStyle))
                 Screen.fullScreen = !Screen.fullScreen;
+            GUILayout.Space(14f);
+            GUILayout.Label("ОБНОВЛЕНИЯ", menuSubtitleStyle, GUILayout.Height(26f));
+            DrawUpdateControls(menuExitButtonStyle, true);
             GUILayout.FlexibleSpace();
             GUILayout.Label("Настройки сохраняются автоматически.", menuFooterStyle,
                 GUILayout.Height(22f));
