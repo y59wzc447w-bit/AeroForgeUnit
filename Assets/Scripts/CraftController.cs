@@ -11,6 +11,7 @@ namespace AeroForge
         [SerializeField] private float airDrag = 0.014f;
         [SerializeField] private float throttle = 0.72f;
         [SerializeField] private float engineThrustScale = 0.34f;
+        [SerializeField] private float maxEngineAcceleration = 18f;
         [SerializeField] private float rotorThrustScale = 1.15f;
         [SerializeField] private float liftScale = 0.32f;
         [SerializeField] private float gliderLaunchSpeed = 18f;
@@ -290,6 +291,19 @@ namespace AeroForge
                     liftingSurfaceCount++;
             }
 
+            // Hyper engines can advertise extremely high raw thrust. Limit the total
+            // acceleration of the assembled aircraft so a single upgrade cannot make
+            // the craft uncontrollable, regardless of how many engines are installed.
+            float requestedEngineThrust = 0f;
+            foreach (CraftPart part in parts)
+            {
+                if (part != null && !part.IsDetached && part.Kind == PartKind.Engine)
+                    requestedEngineThrust += Mathf.Clamp(part.Strength * engineThrustScale, 0f, 900f);
+            }
+            float safeTotalThrust = totalAircraftMass * maxEngineAcceleration;
+            float aircraftEngineScale = requestedEngineThrust > 0.001f
+                ? Mathf.Min(1f, safeTotalThrust / requestedEngineThrust) : 1f;
+
             // Give the complete aircraft enough available lift to exceed its full weight.
             float maxLiftPerSurface = totalAircraftMass * Physics.gravity.magnitude * 1.65f
                 / Mathf.Max(1, liftingSurfaceCount);
@@ -301,9 +315,12 @@ namespace AeroForge
                 switch (part.Kind)
                 {
                     case PartKind.Engine:
-                        float engineThrust = Mathf.Clamp(part.Strength * engineThrustScale, 0f, 900f);
-                        body.AddForceAtPosition(transform.forward * engineThrust * power,
-                            part.transform.position, ForceMode.Force);
+                        float engineThrust = Mathf.Clamp(part.Strength * engineThrustScale,
+                            0f, 900f) * aircraftEngineScale;
+                        // Apply propulsion through the centre of mass. Individual engine
+                        // mounts remain visible, but an asymmetric single hyper engine
+                        // must not generate a huge yaw/roll moment that overwhelms controls.
+                        body.AddForce(transform.forward * engineThrust * power, ForceMode.Force);
                         break;
 
                     case PartKind.Rotor:

@@ -1,5 +1,11 @@
 # AeroForge changelog
 
+## v0.6.7 — 2026-11-28
+
+- Fixed hyper-engine handling: total engine thrust is limited by aircraft mass to preserve controllable acceleration.
+- Engine force now acts through the aircraft centre of mass, preventing an off-centre single engine from applying uncontrolled yaw and roll torque.
+- Updated public lobby game-version metadata to 0.6.7.
+
 ## v0.6.6 — 2026-11-28
 
 - Added functional tricycle landing gear with three WheelColliders, spring-damper suspension and tyre friction.
