@@ -25,6 +25,21 @@ jobs:
         with:
           fetch-depth: 0
 
+      - name: Read version and prepare package name
+        id: version
+        shell: bash
+        run: |
+          VERSION="$(tr -d '[:space:]' < VERSION)"
+          if ! [[ "$VERSION" =~ ^[0-9]+\\.[0-9]+\\.[0-9]+$ ]]; then
+            echo "::error::VERSION must use MAJOR.MINOR.PATCH format."
+            exit 1
+          fi
+          ZIP_NAME="AeroForge-v${VERSION}-Windows-x64.zip"
+          ARTIFACT_NAME="AeroForge-v${VERSION}-Windows-x64"
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+          echo "zip_name=${ZIP_NAME}" >> "$GITHUB_OUTPUT"
+          echo "artifact_name=${ARTIFACT_NAME}" >> "$GITHUB_OUTPUT"
+
       - name: Check Unity license secret
         shell: bash
         env:
@@ -50,16 +65,18 @@ jobs:
 
       - name: Package Windows player
         shell: bash
+        env:
+          ZIP_NAME: ${{ steps.version.outputs.zip_name }}
         run: |
           test -f build/StandaloneWindows64/AeroForge.exe
           cd build/StandaloneWindows64
-          zip -qr ../../AeroForge-Windows-x64.zip .
+          zip -qr "../../$ZIP_NAME" .
 
       - name: Upload downloadable build artifact
         uses: actions/upload-artifact@v4
         with:
-          name: AeroForge-Windows-x64
-          path: AeroForge-Windows-x64.zip
+          name: ${{ steps.version.outputs.artifact_name }}
+          path: ${{ steps.version.outputs.zip_name }}
           if-no-files-found: error
           retention-days: 30
 
@@ -67,21 +84,22 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ inputs.release_tag }}
+          ZIP_NAME: ${{ steps.version.outputs.zip_name }}
         run: |
           if [ "$RELEASE_TAG" = "auto" ] || [ -z "$RELEASE_TAG" ]; then
-            RELEASE_TAG="v$(tr -d '[:space:]' < VERSION)"
+            RELEASE_TAG="v${{ steps.version.outputs.version }}"
           fi
-          if ! [[ "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+          if ! [[ "$RELEASE_TAG" =~ ^v[0-9]+\\.[0-9]+\\.[0-9]+$ ]]; then
             echo "::error::Release tag must use vMAJOR.MINOR.PATCH format."
             exit 1
           fi
           if gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            gh release upload "$RELEASE_TAG" AeroForge-Windows-x64.zip \
+            gh release upload "$RELEASE_TAG" "$ZIP_NAME" \\
               --repo "$GITHUB_REPOSITORY" --clobber
           else
-            gh release create "$RELEASE_TAG" AeroForge-Windows-x64.zip \
-              --repo "$GITHUB_REPOSITORY" \
-              --target "$GITHUB_SHA" \
-              --title "AeroForge $RELEASE_TAG" \
+            gh release create "$RELEASE_TAG" "$ZIP_NAME" \\
+              --repo "$GITHUB_REPOSITORY" \\
+              --target "$GITHUB_SHA" \\
+              --title "AeroForge $RELEASE_TAG" \\
               --generate-notes
           fi
