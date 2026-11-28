@@ -277,15 +277,13 @@ namespace AeroForge
             float speed = body.velocity.magnitude;
             bool hasWings = false;
             int liftingSurfaceCount = 0;
-            float totalAircraftMass = body.mass;
+            // VehicleBuilder sets the root Rigidbody to the combined aircraft mass.
+            float totalAircraftMass = Mathf.Max(5f, body.mass);
             foreach (CraftPart part in parts)
             {
                 if (part == null || part.IsDetached) continue;
                 if (part.Kind == PartKind.Wing || part.Kind == PartKind.Tail)
                     liftingSurfaceCount++;
-                // Each module has its own connected Rigidbody, so include its real mass.
-                totalAircraftMass += part.Body != null
-                    ? part.Body.mass : Mathf.Max(0f, part.PartMass);
             }
 
             // Give the complete aircraft enough available lift to exceed its full weight.

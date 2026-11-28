@@ -1,5 +1,12 @@
 # AeroForge changelog
 
+## v0.6.4 — 2026-11-28
+
+- Reworked aircraft physics around one compound Rigidbody for the complete assembled craft; wings, engines, rotors and payload no longer run as separately jointed rigidbodies.
+- Attached modules now become independent rigidbodies only when torn off, preserving detached-part debris physics while avoiding unstable joint-based flight.
+- Aircraft mass and center of mass are calculated from the fuselage and all attached modules.
+- Removed the temporary per-module joint movement path from workshop transform editing.
+
 ## v0.6.3 — 2026-11-28
 
 - Fixed aircraft lift limits to use the combined rigidbody mass of the fuselage and all attached modules.

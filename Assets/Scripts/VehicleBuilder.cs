@@ -60,7 +60,7 @@ namespace AeroForge
         {
             get
             {
-                float mass = craftBody != null ? craftBody.mass : 5f;
+                float mass = 5f;
                 foreach (GameObject item in partObjects)
                 {
                     if (item == null) continue;
@@ -75,8 +75,8 @@ namespace AeroForge
             get
             {
                 if (craftBody == null || craftRoot == null) return Vector3.zero;
-                float total = craftBody.mass;
-                Vector3 weighted = craftBody.worldCenterOfMass * craftBody.mass;
+                float total = 5f;
+                Vector3 weighted = craftRoot.position * 5f;
                 foreach (GameObject item in partObjects)
                 {
                     if (item == null) continue;
@@ -150,8 +150,9 @@ namespace AeroForge
 
             GameObject modulesGroup = new GameObject("Aircraft Modules");
             modulesRoot = modulesGroup.transform;
-            modulesRoot.position = Vector3.zero;
-            modulesRoot.rotation = Quaternion.identity;
+            modulesRoot.SetParent(craftRoot, false);
+            modulesRoot.localPosition = Vector3.zero;
+            modulesRoot.localRotation = Quaternion.identity;
 
             GameObject fuselage = GameObject.CreatePrimitive(PrimitiveType.Cube);
             fuselage.name = "Fuselage";
@@ -403,7 +404,8 @@ namespace AeroForge
             if (!CanBuild() || selectedPart == null || selectedPart.IsDetached) return false;
             CraftPart target = selectedPart;
             GameObject targetObject = target.gameObject;
-            target.DetachFromCraft();
+            if (controller != null)
+                controller.UnregisterPart(target);
             partObjects.Remove(targetObject);
             selectedPart = null;
             targetObject.SetActive(false);
@@ -492,9 +494,10 @@ namespace AeroForge
         {
             if (craftBody == null) return;
 
-            // Every aircraft module owns its own Rigidbody. The fuselage body is
-            // therefore only the central mass and connected joints add the modules.
-            craftBody.mass = 5f;
+            // The aircraft is one compound Rigidbody: include the fuselage and all
+            // attached module masses, then use their weighted positions for balance.
+            craftBody.mass = Mathf.Max(5f, EstimatedTotalMass);
+            craftBody.centerOfMass = EstimatedCenterOfMassLocal;
         }
 
         public void ClearParts()
