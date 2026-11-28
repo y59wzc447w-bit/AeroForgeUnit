@@ -250,7 +250,7 @@ namespace AeroForge
 
         private static string QuoteArgument(string value)
         {
-            return "\"" + (value ?? "").Replace("\\", "\\\\").Replace("\"", "\\\"") + "\"";
+            return "\"" + (value ?? "").Replace("\"", "\\\\"") + "\"";
         }
     }
 }
