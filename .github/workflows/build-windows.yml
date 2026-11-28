@@ -30,7 +30,7 @@ jobs:
         shell: bash
         run: |
           VERSION="$(tr -d '[:space:]' < VERSION)"
-          if ! [[ "$VERSION" =~ ^[0-9]+\\.[0-9]+\\.[0-9]+$ ]]; then
+          if ! [[ "$VERSION" =~ ^[0-9]+[.][0-9]+[.][0-9]+$ ]]; then
             echo "::error::VERSION must use MAJOR.MINOR.PATCH format."
             exit 1
           fi
@@ -89,17 +89,12 @@ jobs:
           if [ "$RELEASE_TAG" = "auto" ] || [ -z "$RELEASE_TAG" ]; then
             RELEASE_TAG="v${{ steps.version.outputs.version }}"
           fi
-          if ! [[ "$RELEASE_TAG" =~ ^v[0-9]+\\.[0-9]+\\.[0-9]+$ ]]; then
+          if ! [[ "$RELEASE_TAG" =~ ^v[0-9]+[.][0-9]+[.][0-9]+$ ]]; then
             echo "::error::Release tag must use vMAJOR.MINOR.PATCH format."
             exit 1
           fi
           if gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            gh release upload "$RELEASE_TAG" "$ZIP_NAME" \\
-              --repo "$GITHUB_REPOSITORY" --clobber
+            gh release upload "$RELEASE_TAG" "$ZIP_NAME" --repo "$GITHUB_REPOSITORY" --clobber
           else
-            gh release create "$RELEASE_TAG" "$ZIP_NAME" \\
-              --repo "$GITHUB_REPOSITORY" \\
-              --target "$GITHUB_SHA" \\
-              --title "AeroForge $RELEASE_TAG" \\
-              --generate-notes
+            gh release create "$RELEASE_TAG" "$ZIP_NAME" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "AeroForge $RELEASE_TAG" --generate-notes
           fi
