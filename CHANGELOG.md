@@ -1,5 +1,14 @@
 # AeroForge changelog
 
+## v0.6.13 — 2026-11-28
+
+- Fixed the main-menu updater status being hidden after a manual update check.
+- Added specific GitHub HTTP / network error messages for release checks and ZIP downloads.
+- Fixed Windows administrator-elevation argument quoting in the PowerShell installer.
+- Added an updater log at %LOCALAPPDATA%\\AeroForge\\Updater.log and visible error details.
+- Updated public lobby game-version metadata to 0.6.13.
+
+
 ## v0.6.12 — 2026-11-28
 
 - Expanded all five generated test maps to 3x their previous horizontal size, increasing playable distances and terrain coverage while preserving runway height and the aircraft spawn point.

@@ -68,6 +68,8 @@ namespace AeroForge
         {
             IsChecking = true;
             UpdateAvailable = false;
+            downloadUrl = null;
+            LatestVersion = "";
             StatusMessage = "Проверяю наличие новой версии...";
 
             using (UnityWebRequest request = UnityWebRequest.Get(ReleaseApiUrl))
@@ -79,7 +81,15 @@ namespace AeroForge
 
                 if (request.result != UnityWebRequest.Result.Success)
                 {
-                    StatusMessage = "Не удалось проверить обновления. Проверь интернет-соединение.";
+                    long responseCode = request.responseCode;
+                    if (responseCode == 404)
+                        StatusMessage = "GitHub вернул 404: релиз не найден или репозиторий недоступен публично.";
+                    else if (responseCode == 403)
+                        StatusMessage = "GitHub ограничил запросы (HTTP 403). Попробуй позже.";
+                    else if (responseCode > 0)
+                        StatusMessage = "Ошибка проверки GitHub (HTTP " + responseCode + "): " + request.error;
+                    else
+                        StatusMessage = "Сетевая ошибка проверки обновлений: " + request.error;
                     IsChecking = false;
                     yield break;
                 }
@@ -180,7 +190,10 @@ namespace AeroForge
                     request.downloadHandler.data == null ||
                     request.downloadHandler.data.Length < 1024)
                 {
-                    StatusMessage = "Не удалось скачать обновление. Попробуй ещё раз.";
+                    if (request.responseCode > 0)
+                        StatusMessage = "Ошибка скачивания (HTTP " + request.responseCode + "): " + request.error;
+                    else
+                        StatusMessage = "Сетевая ошибка скачивания: " + request.error;
                     IsDownloading = false;
                     yield break;
                 }

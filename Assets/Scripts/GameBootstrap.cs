@@ -637,7 +637,7 @@ namespace AeroForge
             if (GUILayout.Button("← В ГЛАВНОЕ МЕНЮ", menuExitButtonStyle,
                 GUILayout.Height(34f)))
                 ReturnToMainMenu();
-            DrawUpdateControls(menuExitButtonStyle, false);
+            DrawUpdateControls(menuExitButtonStyle, true);
             GUILayout.EndArea();
         }
 
