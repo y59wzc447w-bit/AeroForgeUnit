@@ -7,7 +7,12 @@ namespace AeroForge
     public sealed class CraftController : MonoBehaviour
     {
         [Header("Flight tuning")]
-        [SerializeField] private float controlTorque = 18f;
+        [SerializeField] private float fixedWingPitchRate = 0.38f;
+        [SerializeField] private float fixedWingRollRate = 0.65f;
+        [SerializeField] private float fixedWingYawRate = 0.28f;
+        [SerializeField] private float fixedWingRateResponse = 4f;
+        [SerializeField] private float rotorLevelResponse = 0.8f;
+        [SerializeField] private float rotorRateResponse = 5f;
         [SerializeField, Range(0f, 1f)] private float throttle = 1f;
         [SerializeField] private float throttleChangeRate = 0.45f;
         [SerializeField] private float engineThrustScale = 0.48f;
@@ -29,6 +34,12 @@ namespace AeroForge
         private const float MaximumSafeSpeed = 350f;
         private const float MaximumSafeAngularSpeed = 20f;
         private const float MaximumWingLiftPerSideG = 3f;
+        private const float StandardEngineAccelerationLimit = 12f;
+        private const float SuperEngineAccelerationLimit = 26f;
+        private const float HyperEngineAccelerationLimit = 45f;
+        private const float StandardRotorAccelerationLimit = 18f;
+        private const float SuperRotorAccelerationLimit = 28f;
+        private const float MaximumRotorLevelRate = 1f;
 
         private readonly List<CraftPart> aircraftParts = new List<CraftPart>();
         private Rigidbody body;
@@ -47,6 +58,8 @@ namespace AeroForge
         public int ThrottlePercent => Mathf.RoundToInt(Mathf.Clamp01(throttle) * 100f);
         public float CurrentWingLiftForce { get; private set; }
         public float CurrentRotorLiftForce { get; private set; }
+        public float CurrentEngineThrustForce { get; private set; }
+        public float CurrentRotorThrustForce { get; private set; }
         public float CurrentLiftForce => CurrentWingLiftForce + CurrentRotorLiftForce;
         public float CurrentWeightNewtons => body == null || !IsFinite(body.mass)
             ? 5f * Physics.gravity.magnitude
@@ -118,6 +131,10 @@ namespace AeroForge
             {
                 body.velocity = Vector3.zero;
                 body.angularVelocity = Vector3.zero;
+                CurrentWingLiftForce = 0f;
+                CurrentRotorLiftForce = 0f;
+                CurrentEngineThrustForce = 0f;
+                CurrentRotorThrustForce = 0f;
             }
             else
             {
@@ -418,6 +435,8 @@ namespace AeroForge
             body.WakeUp();
             CurrentWingLiftForce = 0f;
             CurrentRotorLiftForce = 0f;
+            CurrentEngineThrustForce = 0f;
+            CurrentRotorThrustForce = 0f;
 
             lastSafePosition = recoveryPosition;
             lastSafeRotation = recoveryRotation;
@@ -470,6 +489,8 @@ namespace AeroForge
             StoreSafePoseIfValid();
             CurrentWingLiftForce = 0f;
             CurrentRotorLiftForce = 0f;
+            CurrentEngineThrustForce = 0f;
+            CurrentRotorThrustForce = 0f;
             List<CraftPart> parts = GetAttachedParts();
             float power = Mathf.Clamp01(throttle);
             Vector3 velocity = body.velocity;
@@ -481,12 +502,48 @@ namespace AeroForge
             Vector3 dragDirection = speed > 0.01f ? -velocity / speed : Vector3.zero;
             float totalAircraftMass = Mathf.Max(5f, body.mass);
 
+            // Limit total propulsion by aircraft mass and engine class. This keeps
+            // standard trainers controllable while preserving the stronger upgrade tiers.
             bool hasRotor = false;
+            float requestedEngineThrust = 0f;
+            float requestedRotorThrust = 0f;
+            float maximumEngineStrength = 0f;
+            float maximumRotorStrength = 0f;
+
             foreach (CraftPart part in parts)
             {
-                if (part != null && !part.IsDetached && part.Kind == PartKind.Rotor)
+                if (part == null || part.IsDetached) continue;
+
+                if (part.Kind == PartKind.Engine)
+                {
+                    requestedEngineThrust += Mathf.Max(0f,
+                        part.Strength * engineThrustScale * power);
+                    maximumEngineStrength = Mathf.Max(maximumEngineStrength, part.Strength);
+                }
+                else if (part.Kind == PartKind.Rotor)
+                {
                     hasRotor = true;
+                    requestedRotorThrust += Mathf.Max(0f,
+                        part.Strength * rotorThrustScale * power);
+                    maximumRotorStrength = Mathf.Max(maximumRotorStrength, part.Strength);
+                }
             }
+
+            float engineAccelerationLimit = maximumEngineStrength >= 2500f
+                ? HyperEngineAccelerationLimit
+                : (maximumEngineStrength >= 1000f
+                    ? SuperEngineAccelerationLimit : StandardEngineAccelerationLimit);
+            float maximumEngineThrust = totalAircraftMass * engineAccelerationLimit;
+            float engineOutputScale = requestedEngineThrust > maximumEngineThrust &&
+                requestedEngineThrust > 0.001f
+                ? maximumEngineThrust / requestedEngineThrust : 1f;
+
+            float rotorAccelerationLimit = maximumRotorStrength >= 100f
+                ? SuperRotorAccelerationLimit : StandardRotorAccelerationLimit;
+            float maximumRotorThrust = totalAircraftMass * rotorAccelerationLimit;
+            float rotorOutputScale = requestedRotorThrust > maximumRotorThrust &&
+                requestedRotorThrust > 0.001f
+                ? maximumRotorThrust / requestedRotorThrust : 1f;
 
             foreach (CraftPart part in parts)
             {
@@ -496,22 +553,30 @@ namespace AeroForge
                 {
                     case PartKind.Engine:
                     {
-                        // Apply thrust at the real engine mount, so off-centre engines
-                        // produce their physical pitching / yawing moment.
-                        float engineThrust = Mathf.Max(0f, part.Strength * engineThrustScale);
-                        body.AddForceAtPosition(part.transform.forward * engineThrust * power,
-                            part.transform.position, ForceMode.Force);
+                        // Keep the real mount point so custom builds retain physical
+                        // moments, while the stock Trainer aligns its thrust line near CG.
+                        float engineThrust = Mathf.Max(0f,
+                            part.Strength * engineThrustScale * power * engineOutputScale);
+                        Vector3 engineForce = part.transform.forward * engineThrust;
+                        if (IsFinite(engineForce))
+                        {
+                            body.AddForceAtPosition(engineForce,
+                                part.transform.position, ForceMode.Force);
+                            CurrentEngineThrustForce += engineForce.magnitude;
+                        }
                         break;
                     }
 
                     case PartKind.Rotor:
                     {
-                        float rotorThrust = Mathf.Max(0f, part.Strength * rotorThrustScale);
-                        Vector3 rotorForce = part.transform.up * rotorThrust * power;
+                        float rotorThrust = Mathf.Max(0f,
+                            part.Strength * rotorThrustScale * power * rotorOutputScale);
+                        Vector3 rotorForce = part.transform.up * rotorThrust;
                         if (IsFinite(rotorForce))
                         {
                             body.AddForceAtPosition(rotorForce,
                                 part.transform.position, ForceMode.Force);
+                            CurrentRotorThrustForce += rotorForce.magnitude;
                             CurrentRotorLiftForce += Mathf.Max(0f,
                                 Vector3.Dot(rotorForce, Vector3.up));
                         }
@@ -618,27 +683,57 @@ namespace AeroForge
             AircraftLandingGear landingGear = GetComponent<AircraftLandingGear>();
             bool onLandingGear = landingGear != null && landingGear.IsGrounded;
 
-            // Fixed-wing control authority depends on airflow. Rotorcraft retain control
-            // at hover because rotor thrust can rotate the craft without forward airspeed.
+            // Fixed-wing controls command a bounded rotation rate, not unlimited torque.
+            // Releasing the key damps angular velocity but never returns the wings to level,
+            // so stalls and loss of control remain possible. Rotorcraft additionally use a
+            // separate attitude controller because a quadcopter must actively hold hover.
             float controlAuthority = Mathf.Clamp(dynamicPressure / 600f, 0f, 1.1f);
             if (hasRotor)
-                controlAuthority = Mathf.Max(controlAuthority, 0.75f);
+                controlAuthority = 1f;
 
             float pitchControl = onLandingGear && speed < 10f ? 0f : pitchInput;
             float rollControl = onLandingGear && speed < 10f ? 0f : rollInput;
             float yawControl = onLandingGear ? 0f : yawInput;
 
-            Vector3 control = new Vector3(pitchControl, yawControl, -rollControl);
-            float massAuthority = Mathf.Clamp(totalAircraftMass / 20f, 0.5f, 1.5f);
-            if (control.sqrMagnitude > 0.001f && controlAuthority > 0.001f)
+            Vector3 desiredLocalAngularVelocity = new Vector3(
+                pitchControl * fixedWingPitchRate,
+                yawControl * fixedWingYawRate,
+                -rollControl * fixedWingRollRate) * controlAuthority;
+
+            Vector3 localAngularVelocity =
+                transform.InverseTransformDirection(body.angularVelocity);
+
+            if (hasRotor && !onLandingGear)
             {
-                body.AddRelativeTorque(control * controlTorque *
-                    controlAuthority * massAuthority, ForceMode.Force);
+                Quaternion levelCorrection = Quaternion.FromToRotation(
+                    transform.up, Vector3.up);
+                levelCorrection.ToAngleAxis(out float correctionAngle,
+                    out Vector3 correctionAxis);
+
+                if (IsFinite(correctionAngle) && IsFinite(correctionAxis) &&
+                    correctionAngle > 0.05f && correctionAxis.sqrMagnitude > 0.001f)
+                {
+                    float correctionRate = Mathf.Min(
+                        correctionAngle * Mathf.Deg2Rad * rotorLevelResponse,
+                        MaximumRotorLevelRate);
+                    Vector3 correctionWorldRate = correctionAxis.normalized * correctionRate;
+                    desiredLocalAngularVelocity +=
+                        transform.InverseTransformDirection(correctionWorldRate);
+                }
             }
 
-            // Airflow damps rotation gradually, but never commands the aircraft to level
-            // itself. With little or no airspeed, collision-induced rotation is preserved.
-            Vector3 localAngularVelocity = transform.InverseTransformDirection(body.angularVelocity);
+            float rateResponse = hasRotor
+                ? rotorRateResponse
+                : fixedWingRateResponse * controlAuthority;
+            if (rateResponse > 0.001f)
+            {
+                Vector3 rateError = desiredLocalAngularVelocity - localAngularVelocity;
+                body.AddRelativeTorque(rateError * rateResponse, ForceMode.Acceleration);
+            }
+
+            // Aerodynamic damping adds drag to rotation at speed, but does not level a
+            // fixed-wing aircraft. Rotor attitude stabilization is handled separately above.
+            float massAuthority = Mathf.Clamp(totalAircraftMass / 20f, 0.5f, 1.5f);
             float dampingTorqueScale = dynamicPressure *
                 aerodynamicAngularDamping * massAuthority;
             if (dampingTorqueScale > 0.001f)

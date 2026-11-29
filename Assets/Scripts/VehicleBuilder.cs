@@ -268,8 +268,8 @@ namespace AeroForge
 
         private bool IsOutdatedTrainerComposition()
         {
-            // Recover an older or slightly edited stock Trainer by its distinctive
-            // eight-module inventory. The current balanced Trainer is left untouched.
+            // Migrate the exact v0.6.24 eight-part Trainer to the new stable wing / thrust-line
+            // geometry. Do not overwrite custom designs that merely have eight modules.
             List<CraftPart> attached = GetAttachedPartsForWorkshop();
             if (attached.Count != 8) return false;
 
@@ -278,10 +278,10 @@ namespace AeroForge
             int tailCount = 0;
             int batteryCount = 0;
             int cameraCount = 0;
-            bool leftWingCurrent = false;
-            bool rightWingCurrent = false;
-            bool leftEngineCurrent = false;
-            bool rightEngineCurrent = false;
+            bool leftOldWing = false;
+            bool rightOldWing = false;
+            bool leftOldEngine = false;
+            bool rightOldEngine = false;
 
             foreach (CraftPart part in attached)
             {
@@ -297,9 +297,9 @@ namespace AeroForge
                             Vector3.Distance(scale, new Vector3(2.55f, 0.12f, 0.92f)) < 0.05f)
                         {
                             if (Vector3.Distance(position, new Vector3(-1.15f, 0f, -0.30f)) < 0.05f)
-                                leftWingCurrent = true;
+                                leftOldWing = true;
                             if (Vector3.Distance(position, new Vector3(1.15f, 0f, -0.30f)) < 0.05f)
-                                rightWingCurrent = true;
+                                rightOldWing = true;
                         }
                         break;
 
@@ -309,9 +309,9 @@ namespace AeroForge
                             Mathf.Abs(part.PartMass - 2.3f) < 0.05f)
                         {
                             if (Vector3.Distance(position, new Vector3(-1.35f, -0.30f, -0.5f)) < 0.05f)
-                                leftEngineCurrent = true;
+                                leftOldEngine = true;
                             if (Vector3.Distance(position, new Vector3(1.35f, -0.30f, -0.5f)) < 0.05f)
-                                rightEngineCurrent = true;
+                                rightOldEngine = true;
                         }
                         break;
 
@@ -327,11 +327,10 @@ namespace AeroForge
                 }
             }
 
-            bool isStockTrainerComposition = wingCount == 2 && engineCount == 2 &&
+            bool isStockTrainerInventory = wingCount == 2 && engineCount == 2 &&
                 tailCount == 2 && batteryCount == 1 && cameraCount == 1;
-            bool hasCurrentGeometry = leftWingCurrent && rightWingCurrent &&
-                leftEngineCurrent && rightEngineCurrent;
-            return isStockTrainerComposition && !hasCurrentGeometry;
+            return isStockTrainerInventory && leftOldWing && rightOldWing &&
+                leftOldEngine && rightOldEngine;
         }
 
         private void CreateMaterials()
@@ -415,9 +414,9 @@ namespace AeroForge
             float x = engineIndex % 2 == 0 ? 1.35f : -1.35f;
             x += Mathf.Sign(x) * engineRow * 0.55f;
             float z = -0.5f - engineRow * 0.85f;
-            // Keep the stock pusher engines symmetric and under the wings. Their
-            // mass places the aircraft CG directly beneath the main lifting surfaces.
-            CreatePart(PartKind.Engine, new Vector3(x, -0.30f, z),
+            // Keep the stock pusher engines symmetric. Align the thrust line close to
+            // the loaded aircraft CG to avoid a strong nose-up moment under full power.
+            CreatePart(PartKind.Engine, new Vector3(x, -0.10f, z),
                 new Vector3(0.5f, 0.48f, 0.8f), 380f, 0f, 2.3f);
             UpdateMass();
             return true;
@@ -654,9 +653,9 @@ namespace AeroForge
             switch (Mathf.Clamp(preset, 0, 2))
             {
                 case 0: // Trainer aircraft
-                    // Main wing is placed close to the calculated CG; the smaller
-                    // horizontal tail then supplies a mild stabilizing pitch moment.
-                    AddWingPairAt(-0.30f);
+                    // Keep the wing slightly aft of the CG for positive static margin.
+                    // The rear tail then provides a restoring pitch moment without auto-leveling.
+                    AddWingPairAt(-0.50f);
                     AddEngine();
                     AddEngine();
                     AddTail();

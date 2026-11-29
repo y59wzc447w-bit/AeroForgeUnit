@@ -1,5 +1,15 @@
 # AeroForge changelog
 
+## v0.6.25 — 2026-11-29
+
+- Replaced unlimited direct pitch / roll torque with bounded angular-rate commands. Releasing controls damps rotation without auto-leveling fixed-wing aircraft, so stalls and loss of control remain physical.
+- Added a dedicated rotorcraft attitude controller that holds the quadcopter upright at hover while retaining pilot pitch, roll and yaw inputs.
+- Moved the stock Trainer main wing slightly aft of its centre of gravity and raised the pusher engine mounts to align thrust nearer the loaded CG, reducing unwanted nose-up pitch under power.
+- Limited total standard / Super / Hyper engine thrust and standard / Super rotor thrust by aircraft mass, keeping upgrades distinct while preventing uncontrolled acceleration.
+- Added live HUD readings for actual engine and rotor thrust, separately from the vertical lift provided by wings and rotors.
+- Added a precise migration for the previous stock Trainer layout without replacing unrelated eight-module custom aircraft.
+- Updated public lobby game-version metadata to 0.6.25.
+
 ## v0.6.24 — 2026-11-29
 
 - Increased standard rotor thrust scale from 1.15 to 1.8, giving a four-standard-rotor hybrid craft roughly 1.3x static thrust-to-weight at the latest observed flight-test mass.
