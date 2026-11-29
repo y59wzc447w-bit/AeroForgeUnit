@@ -1260,6 +1260,8 @@ namespace AeroForge
                 GUILayout.BeginVertical(menuPanelStyle);
                 GUILayout.Label("СКОРОСТЬ", menuSubtitleStyle);
                 GUILayout.Label(craft.SpeedKmh.ToString("0") + "  км/ч", menuTitleStyle, GUILayout.Height(48f));
+                GUILayout.Label("ГАЗ: " + craft.ThrottlePercent +
+                    "%  •  Shift / Ctrl", menuSubtitleStyle);
                 GUILayout.Label("ПОДЪЁМ: " + craft.CurrentLiftForce.ToString("0") +
                     " Н  •  ВЕС: " + craft.CurrentWeightNewtons.ToString("0") + " Н", hintStyle);
                 GUILayout.Label("КРЫЛЬЯ: " + craft.CurrentWingLiftForce.ToString("0") +
@@ -1287,8 +1289,7 @@ namespace AeroForge
                 if (GUILayout.Button("РЕСПАВН САМОЛЁТА", menuButtonStyle)) RespawnAircraft();
                 GUILayout.Space(8f);
                 GUILayout.Label("W / S — тангаж     A / D — крен", hintStyle);
-                GUILayout.Label("ТЯГА ДВИГАТЕЛЕЙ  " + craft.ThrottlePercent + "%", hintStyle);
-                GUILayout.Label("Shift — увеличить тягу     Ctrl — уменьшить тягу", hintStyle);
+                GUILayout.Label("Shift — увеличить газ     Ctrl — уменьшить газ", hintStyle);
                 GUILayout.Label("Q / E — рыскание", hintStyle);
                 GUILayout.Label("Space — тормоз     Q / E — руление на земле", hintStyle);
             }

@@ -20,12 +20,23 @@ namespace AeroForge
             public float StrutRadius;
         }
 
-        [SerializeField] private float noseSteeringAngle = 22f;
+        [SerializeField] private float noseSteeringAngle = 14f;
+        [SerializeField] private float highSpeedSteeringAngle = 0.8f;
+        [SerializeField] private float steeringFadeStartSpeed = 5f;
+        [SerializeField] private float steeringFadeEndSpeed = 27f;
+        [SerializeField] private float groundYawDamping = 2.2f;
+        [SerializeField] private float groundSideSlipDamping = 0.45f;
         [SerializeField] private float brakeTorque = 650f;
 
+        private Rigidbody body;
         private WheelUnit[] wheels;
         private float steeringInput;
         private bool brakesApplied;
+
+        private void Awake()
+        {
+            body = GetComponent<Rigidbody>();
+        }
 
         public bool IsGrounded
         {
@@ -62,10 +73,10 @@ namespace AeroForge
 
             wheels = new[]
             {
-                CreateWheel("Left Main Wheel", new Vector3(-0.31f, -0.80f, -0.62f),
-                    0.115f, false, new Vector3(-0.17f, -0.12f, -0.58f), metal, rubber),
-                CreateWheel("Right Main Wheel", new Vector3(0.31f, -0.80f, -0.62f),
-                    0.115f, false, new Vector3(0.17f, -0.12f, -0.58f), metal, rubber),
+                CreateWheel("Left Main Wheel", new Vector3(-0.55f, -0.80f, -0.62f),
+                    0.115f, false, new Vector3(-0.34f, -0.12f, -0.58f), metal, rubber),
+                CreateWheel("Right Main Wheel", new Vector3(0.55f, -0.80f, -0.62f),
+                    0.115f, false, new Vector3(0.34f, -0.12f, -0.58f), metal, rubber),
                 CreateWheel("Steerable Nose Wheel", new Vector3(0f, -0.815f, 1.0f),
                     0.10f, true, new Vector3(0f, -0.12f, 0.88f), metal, rubber)
             };
@@ -216,14 +227,56 @@ namespace AeroForge
         {
             if (wheels == null) return;
 
+            float speed = body != null && IsFinite(body.velocity)
+                ? body.velocity.magnitude : 0f;
+            float steeringFade = Mathf.InverseLerp(
+                steeringFadeStartSpeed, steeringFadeEndSpeed, speed);
+            float availableSteeringAngle = Mathf.Lerp(
+                noseSteeringAngle, highSpeedSteeringAngle, steeringFade);
+
+            int groundedWheels = GroundedWheelCount;
+            if (body != null && groundedWheels >= 2 && speed > steeringFadeStartSpeed)
+            {
+                Vector3 localVelocity = transform.InverseTransformDirection(body.velocity);
+                Vector3 localAngularVelocity =
+                    transform.InverseTransformDirection(body.angularVelocity);
+                if (IsFinite(localVelocity) && IsFinite(localAngularVelocity))
+                {
+                    float highSpeedBlend = Mathf.InverseLerp(
+                        steeringFadeStartSpeed, steeringFadeEndSpeed, speed);
+                    float yawDamping = groundYawDamping * Mathf.Lerp(0.65f, 1.35f, highSpeedBlend);
+                    body.AddRelativeTorque(
+                        Vector3.up * (-localAngularVelocity.y * yawDamping),
+                        ForceMode.Acceleration);
+
+                    // The tyres already provide most lateral grip. This small, mass-
+                    // independent damping term removes residual sideways drift on the
+                    // runway without steering the aircraft toward an artificial heading.
+                    Vector3 sideSlipCorrection = -transform.right *
+                        (localVelocity.x * groundSideSlipDamping * highSpeedBlend);
+                    body.AddForce(sideSlipCorrection, ForceMode.Acceleration);
+                }
+            }
+
             for (int i = 0; i < wheels.Length; i++)
             {
                 WheelUnit unit = wheels[i];
                 if (unit == null || unit.Collider == null) continue;
-                unit.Collider.steerAngle = unit.Steering ? steeringInput * noseSteeringAngle : 0f;
+                unit.Collider.steerAngle = unit.Steering
+                    ? steeringInput * availableSteeringAngle : 0f;
                 unit.Collider.brakeTorque = brakesApplied ? brakeTorque : 0f;
                 unit.Collider.motorTorque = 0f;
             }
+        }
+
+        private static bool IsFinite(Vector3 value)
+        {
+            return IsFinite(value.x) && IsFinite(value.y) && IsFinite(value.z);
+        }
+
+        private static bool IsFinite(float value)
+        {
+            return !float.IsNaN(value) && !float.IsInfinity(value);
         }
 
         private void LateUpdate()

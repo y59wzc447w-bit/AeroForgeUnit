@@ -479,6 +479,39 @@ namespace AeroForge
             return size.y <= size.x;
         }
 
+        private void ApplyVerticalTailStability(CraftPart part, float airDensity)
+        {
+            if (part == null || body == null || part.SurfaceArea <= 0.001f)
+                return;
+
+            Vector3 surfaceVelocity = body.GetPointVelocity(part.transform.position);
+            float surfaceSpeed = surfaceVelocity.magnitude;
+            if (!IsFinite(surfaceVelocity) || !IsFinite(surfaceSpeed) ||
+                surfaceSpeed < 4f || surfaceSpeed > MaximumSafeSpeed)
+                return;
+
+            Vector3 localAirVelocity =
+                part.transform.InverseTransformDirection(surfaceVelocity);
+            if (localAirVelocity.z <= 0.5f)
+                return;
+
+            // A vertical fin creates a restoring weathercock force when the aircraft
+            // moves sideways relative to its nose. It stabilizes heading, not roll.
+            float sideslip = Mathf.Atan2(localAirVelocity.x,
+                Mathf.Max(0.5f, localAirVelocity.z));
+            float sideLiftCoefficient = Mathf.Clamp(
+                wingLiftSlopePerRadian * sideslip, -1.2f, 1.2f);
+            float dynamicPressure = Mathf.Min(
+                0.5f * airDensity * surfaceSpeed * surfaceSpeed, 75000f);
+            float sideForceMagnitude = Mathf.Min(12000f,
+                dynamicPressure * Mathf.Clamp(part.SurfaceArea, 0.01f, 4f) *
+                sideLiftCoefficient * 0.7f);
+            Vector3 sideForce = -part.transform.right * sideForceMagnitude;
+
+            if (IsFinite(sideForce))
+                body.AddForceAtPosition(sideForce, part.transform.position, ForceMode.Force);
+        }
+
         private void FixedUpdate()
         {
             if (!flightEnabled) return;
@@ -586,6 +619,12 @@ namespace AeroForge
                     case PartKind.Wing:
                     case PartKind.Tail:
                     {
+                        if (part.Kind == PartKind.Tail && !IsHorizontalLiftingSurface(part))
+                        {
+                            ApplyVerticalTailStability(part, airDensity);
+                            break;
+                        }
+
                         if (!IsHorizontalLiftingSurface(part) || part.SurfaceArea <= 0.001f)
                             break;
 

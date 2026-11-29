@@ -1,5 +1,14 @@
 # AeroForge changelog
 
+## v0.6.26 — 2026-11-29
+
+- Reduced nose-wheel steering from 14 degrees at taxi speed to 0.8 degrees at high speed, preventing small ground inputs from creating severe runway departures.
+- Widened the main landing-gear track for improved ground stability and added speed-scaled yaw / sideslip damping only while at least two wheels are grounded.
+- Added aerodynamic side force to the vertical tail, improving directional stability in flight without auto-leveling the wings.
+- Moved the current throttle percentage next to the speed readout so engine and rotor power changes are visible without scrolling the HUD.
+- Clarified throttle hints for both fixed-wing aircraft and rotorcraft; the rotor thrust meter remains distinct from upward rotor support.
+- Updated public lobby game-version metadata to 0.6.26.
+
 ## v0.6.25 — 2026-11-29
 
 - Replaced unlimited direct pitch / roll torque with bounded angular-rate commands. Releasing controls damps rotation without auto-leveling fixed-wing aircraft, so stalls and loss of control remain physical.
