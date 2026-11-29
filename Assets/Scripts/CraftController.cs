@@ -723,15 +723,18 @@ namespace AeroForge
             bool onLandingGear = landingGear != null && landingGear.IsGrounded;
 
             // Fixed-wing controls command a bounded rotation rate, not unlimited torque.
-            // Releasing the key damps angular velocity but never returns the wings to level,
-            // so stalls and loss of control remain possible. Rotorcraft additionally use a
-            // separate attitude controller because a quadcopter must actively hold hover.
+            // On the runway roll is locked while pitch remains available for takeoff rotation.
+            // Releasing controls damps angular velocity but never levels fixed wings in flight.
+            // Rotorcraft additionally use a separate attitude controller to hold hover.
             float controlAuthority = Mathf.Clamp(dynamicPressure / 600f, 0f, 1.1f);
             if (hasRotor)
                 controlAuthority = 1f;
 
             float pitchControl = onLandingGear && speed < 10f ? 0f : pitchInput;
-            float rollControl = onLandingGear && speed < 10f ? 0f : rollInput;
+            // Keep aileron roll commands locked out until every wheel is airborne.
+            // This prevents a held A/D key from tipping the aircraft onto a wing during
+            // the takeoff roll or while it is transitioning between one and two wheels.
+            float rollControl = onLandingGear ? 0f : rollInput;
             float yawControl = onLandingGear ? 0f : yawInput;
 
             Vector3 desiredLocalAngularVelocity = new Vector3(

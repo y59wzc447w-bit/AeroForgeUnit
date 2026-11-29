@@ -20,12 +20,12 @@ namespace AeroForge
             public float StrutRadius;
         }
 
-        [SerializeField] private float noseSteeringAngle = 14f;
-        [SerializeField] private float highSpeedSteeringAngle = 0.8f;
-        [SerializeField] private float steeringFadeStartSpeed = 5f;
-        [SerializeField] private float steeringFadeEndSpeed = 27f;
-        [SerializeField] private float groundYawDamping = 2.2f;
-        [SerializeField] private float groundSideSlipDamping = 0.45f;
+        [SerializeField] private float noseSteeringAngle = 12f;
+        [SerializeField] private float highSpeedSteeringAngle = 0.15f;
+        [SerializeField] private float steeringFadeStartSpeed = 3f;
+        [SerializeField] private float steeringFadeEndSpeed = 14f;
+        [SerializeField] private float groundYawDamping = 2.8f;
+        [SerializeField] private float groundSideSlipDamping = 0.65f;
         [SerializeField] private float brakeTorque = 650f;
 
         private Rigidbody body;
@@ -73,10 +73,10 @@ namespace AeroForge
 
             wheels = new[]
             {
-                CreateWheel("Left Main Wheel", new Vector3(-0.55f, -0.80f, -0.62f),
-                    0.115f, false, new Vector3(-0.34f, -0.12f, -0.58f), metal, rubber),
-                CreateWheel("Right Main Wheel", new Vector3(0.55f, -0.80f, -0.62f),
-                    0.115f, false, new Vector3(0.34f, -0.12f, -0.58f), metal, rubber),
+                CreateWheel("Left Main Wheel", new Vector3(-0.68f, -0.80f, -0.62f),
+                    0.115f, false, new Vector3(-0.48f, -0.12f, -0.58f), metal, rubber),
+                CreateWheel("Right Main Wheel", new Vector3(0.68f, -0.80f, -0.62f),
+                    0.115f, false, new Vector3(0.48f, -0.12f, -0.58f), metal, rubber),
                 CreateWheel("Steerable Nose Wheel", new Vector3(0f, -0.815f, 1.0f),
                     0.10f, true, new Vector3(0f, -0.12f, 0.88f), metal, rubber)
             };
@@ -235,7 +235,8 @@ namespace AeroForge
                 noseSteeringAngle, highSpeedSteeringAngle, steeringFade);
 
             int groundedWheels = GroundedWheelCount;
-            if (body != null && groundedWheels >= 2 && speed > steeringFadeStartSpeed)
+            bool hasGroundContact = groundedWheels > 0;
+            if (body != null && hasGroundContact && speed > steeringFadeStartSpeed)
             {
                 Vector3 localVelocity = transform.InverseTransformDirection(body.velocity);
                 Vector3 localAngularVelocity =
@@ -244,16 +245,18 @@ namespace AeroForge
                 {
                     float highSpeedBlend = Mathf.InverseLerp(
                         steeringFadeStartSpeed, steeringFadeEndSpeed, speed);
-                    float yawDamping = groundYawDamping * Mathf.Lerp(0.65f, 1.35f, highSpeedBlend);
+                    float contactBlend = groundedWheels >= 2 ? 1f : 0.65f;
+                    float yawDamping = groundYawDamping *
+                        Mathf.Lerp(0.7f, 1.4f, highSpeedBlend) * contactBlend;
                     body.AddRelativeTorque(
                         Vector3.up * (-localAngularVelocity.y * yawDamping),
                         ForceMode.Acceleration);
 
-                    // The tyres already provide most lateral grip. This small, mass-
-                    // independent damping term removes residual sideways drift on the
-                    // runway without steering the aircraft toward an artificial heading.
+                    // Dampen lateral drift as soon as the first wheel touches down,
+                    // including one-wheel takeoff / landing transitions.
                     Vector3 sideSlipCorrection = -transform.right *
-                        (localVelocity.x * groundSideSlipDamping * highSpeedBlend);
+                        (localVelocity.x * groundSideSlipDamping *
+                         highSpeedBlend * contactBlend);
                     body.AddForce(sideSlipCorrection, ForceMode.Acceleration);
                 }
             }
@@ -262,7 +265,10 @@ namespace AeroForge
             {
                 WheelUnit unit = wheels[i];
                 if (unit == null || unit.Collider == null) continue;
-                unit.Collider.steerAngle = unit.Steering
+
+                // Do not carry a steering angle through flight: the nose wheel only
+                // steers while the aircraft is actually in contact with the ground.
+                unit.Collider.steerAngle = unit.Steering && hasGroundContact
                     ? steeringInput * availableSteeringAngle : 0f;
                 unit.Collider.brakeTorque = brakesApplied ? brakeTorque : 0f;
                 unit.Collider.motorTorque = 0f;

@@ -1,5 +1,14 @@
 # AeroForge changelog
 
+## v0.6.27 — 2026-11-29
+
+- Fixed a takeoff-roll control bug: aileron roll input is now ignored while any landing-gear wheel still touches the ground; pitch input remains available for rotation once the aircraft has enough speed.
+- Nose-wheel steering now fades to 0.15 degrees by 14 m/s instead of retaining a large steering angle into the takeoff run.
+- Nose-wheel steering is cleared automatically while airborne, preventing a held Q/E input from causing an abrupt turn on touchdown.
+- Ground yaw and sideslip damping now remain active during one-wheel takeoff / landing transitions, not only when two or more wheels are grounded.
+- Widened the main landing-gear track for additional resistance to tipping during taxi and landing.
+- Updated public lobby game-version metadata to 0.6.27.
+
 ## v0.6.26 — 2026-11-29
 
 - Reduced nose-wheel steering from 14 degrees at taxi speed to 0.8 degrees at high speed, preventing small ground inputs from creating severe runway departures.
