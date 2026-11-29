@@ -21,6 +21,12 @@ namespace AeroForge
         private string multiplayerStatus = "Загружаю список открытых комнат...";
         private Vector2 multiplayerLobbyScroll;
         private Vector2 constructorScroll;
+        private Vector2 inspectorScroll;
+        private bool workshopCameraInitialized;
+        private float workshopOrbitYaw = -28f;
+        private float workshopOrbitPitch = 20f;
+        private float workshopOrbitDistance = 11.5f;
+        private Vector3 workshopCameraPan = Vector3.zero;
         private float nextLobbyRefreshTime;
         private readonly HashSet<int> menuRootInstanceIds = new HashSet<int>();
         private GameObject adminPlacementPreview;
@@ -81,6 +87,21 @@ namespace AeroForge
                 NetworkSession session = NetworkSession.Instance;
                 if (session != null && session.ServicesReady && !session.IsBusy)
                     session.RefreshPublicLobbiesAsync();
+            }
+
+            if (gameStarted && builder != null && builder.Controller != null)
+            {
+                if (!builder.Controller.FlightEnabled)
+                {
+                    HandleWorkshopCameraControls();
+                    HandleWorkshopPartSelection();
+                }
+                else
+                {
+                    ChaseCamera chase = mainCamera != null ? mainCamera.GetComponent<ChaseCamera>() : null;
+                    if (chase != null && !chase.enabled) chase.enabled = true;
+                    workshopCameraInitialized = false;
+                }
             }
         }
 
@@ -725,6 +746,8 @@ namespace AeroForge
                 ? new Vector3(0f, 4f, -7f)
                 : new Vector3(0f, 7f, -13f);
             mainCamera.transform.LookAt(builder.CraftRoot.position);
+            chase.enabled = false;
+            workshopCameraInitialized = false;
         }
 
         private void EnsureStyles()
@@ -1108,6 +1131,350 @@ namespace AeroForge
 
         private string adminItemStatus = "Выдай предметы через F8";
 
+        private float WorkshopLeftWidth()
+        {
+            return Mathf.Clamp(Screen.width * 0.19f, 224f, 278f);
+        }
+
+        private float WorkshopRightWidth()
+        {
+            return Mathf.Clamp(Screen.width * 0.21f, 254f, 302f);
+        }
+
+        private bool IsPointerOverWorkshopUi()
+        {
+            float guiY = Screen.height - Input.mousePosition.y;
+            float leftEdge = 16f + WorkshopLeftWidth() + 10f;
+            float rightEdge = Screen.width - 16f - WorkshopRightWidth() - 10f;
+            return guiY < 72f || guiY > Screen.height - 52f ||
+                   Input.mousePosition.x < leftEdge || Input.mousePosition.x > rightEdge;
+        }
+
+        private void HandleWorkshopCameraControls()
+        {
+            if (mainCamera == null || builder == null || builder.CraftRoot == null)
+                return;
+
+            ChaseCamera chase = mainCamera.GetComponent<ChaseCamera>();
+            if (chase != null && chase.enabled) chase.enabled = false;
+
+            if (!workshopCameraInitialized)
+            {
+                workshopOrbitYaw = -28f;
+                workshopOrbitPitch = 20f;
+                workshopOrbitDistance = 11.5f;
+                workshopCameraPan = Vector3.zero;
+                workshopCameraInitialized = true;
+            }
+
+            bool overUi = IsPointerOverWorkshopUi();
+            if (!overUi && Input.GetMouseButton(1))
+            {
+                workshopOrbitYaw += Input.GetAxis("Mouse X") * 3f;
+                workshopOrbitPitch -= Input.GetAxis("Mouse Y") * 2.2f;
+                workshopOrbitPitch = Mathf.Clamp(workshopOrbitPitch, 7f, 78f);
+            }
+
+            if (!overUi)
+            {
+                float scroll = Input.mouseScrollDelta.y;
+                if (Mathf.Abs(scroll) > 0.01f)
+                    workshopOrbitDistance = Mathf.Clamp(
+                        workshopOrbitDistance - scroll * 1.1f, 5f, 32f);
+            }
+
+            if (!overUi && Input.GetMouseButton(2))
+            {
+                Vector3 pan = (-mainCamera.transform.right * Input.GetAxis("Mouse X") -
+                               mainCamera.transform.up * Input.GetAxis("Mouse Y")) *
+                              (workshopOrbitDistance * 0.012f);
+                workshopCameraPan += pan;
+            }
+
+            Vector3 focus = builder.CraftRoot.position +
+                            Vector3.up * 0.12f + workshopCameraPan;
+            Quaternion rotation = Quaternion.Euler(workshopOrbitPitch, workshopOrbitYaw, 0f);
+            mainCamera.transform.position = focus +
+                rotation * new Vector3(0f, 0f, -workshopOrbitDistance);
+            mainCamera.transform.rotation = rotation;
+        }
+
+        private void HandleWorkshopPartSelection()
+        {
+            if (mainCamera == null || builder == null ||
+                !Input.GetMouseButtonDown(0) || IsPointerOverWorkshopUi())
+                return;
+
+            Ray ray = mainCamera.ScreenPointToRay(Input.mousePosition);
+            RaycastHit hit;
+            CraftPart part = null;
+            if (Physics.Raycast(ray, out hit, 1000f))
+                part = hit.collider.GetComponentInParent<CraftPart>();
+
+            builder.SelectPart(part);
+        }
+
+        private void DrawWorkshopEditor()
+        {
+            EnsureStyles();
+
+            float leftWidth = WorkshopLeftWidth();
+            float rightWidth = WorkshopRightWidth();
+            float panelTop = 80f;
+            float panelHeight = Mathf.Max(320f, Screen.height - 156f);
+            float leftX = 16f;
+            float rightX = Screen.width - rightWidth - 16f;
+
+            GUI.DrawTexture(new Rect(0f, 0f, Screen.width, 68f), panelTexture);
+            GUI.Label(new Rect(18f, 5f, 360f, 32f), "AEROFORGE  /  WORKSHOP", titleStyle);
+            GUI.Label(new Rect(20f, 38f, 360f, 19f),
+                "AIRCRAFT DESIGN SYSTEM  •  v" + Application.version, menuSubtitleStyle);
+
+            float right = Screen.width - 18f;
+            Rect testRect = new Rect(right - 164f, 12f, 164f, 44f);
+            Rect saveRect = new Rect(testRect.x - 104f, 12f, 96f, 44f);
+            Rect loadRect = new Rect(saveRect.x - 104f, 12f, 96f, 44f);
+            Rect menuRect = new Rect(loadRect.x - 142f, 12f, 134f, 44f);
+
+            GUI.Label(new Rect(Screen.width * 0.40f, 17f, 260f, 34f),
+                builder.PartCount + " MODULES   /   " +
+                builder.EstimatedTotalMass.ToString("0.0") + " KG", menuSubtitleStyle);
+
+            if (GUI.Button(menuRect, "←  МЕНЮ", menuExitButtonStyle))
+                ReturnToMainMenu();
+            if (GUI.Button(loadRect, "ЗАГРУЗИТЬ", menuExitButtonStyle))
+            {
+                builder.LoadDesign();
+                workshopCameraInitialized = false;
+            }
+            if (GUI.Button(saveRect, "СОХРАНИТЬ", menuExitButtonStyle))
+                builder.SaveDesign();
+            if (GUI.Button(testRect, "▶  ИСПЫТАТЬ", menuButtonStyle))
+            {
+                builder.SaveDesign();
+                builder.Controller.SetFlightEnabled(true);
+                workshopCameraInitialized = false;
+            }
+
+            Rect leftPanel = new Rect(leftX, panelTop, leftWidth, panelHeight);
+            Rect rightPanel = new Rect(rightX, panelTop, rightWidth, panelHeight);
+            GUI.Box(leftPanel, GUIContent.none, menuPanelStyle);
+            GUI.Box(rightPanel, GUIContent.none, menuPanelStyle);
+
+            GUILayout.BeginArea(new Rect(leftPanel.x + 12f, leftPanel.y + 12f,
+                leftPanel.width - 24f, leftPanel.height - 24f));
+            constructorScroll = GUILayout.BeginScrollView(constructorScroll, false, true);
+            GUILayout.Label("БИБЛИОТЕКА ДЕТАЛЕЙ", menuSubtitleStyle, GUILayout.Height(24f));
+            GUILayout.Label("СТАНДАРТНЫЕ КОМПОНЕНТЫ", hintStyle);
+            GUILayout.Space(5f);
+
+            GUILayout.BeginHorizontal();
+            if (GUILayout.Button("+  КРЫЛО", menuExitButtonStyle, GUILayout.Height(38f)))
+                builder.AddWingPair();
+            if (GUILayout.Button("+  ДВИГАТЕЛЬ", menuExitButtonStyle, GUILayout.Height(38f)))
+                builder.AddEngine();
+            GUILayout.EndHorizontal();
+
+            GUILayout.BeginHorizontal();
+            if (GUILayout.Button("+  РОТОР", menuExitButtonStyle, GUILayout.Height(38f)))
+                builder.AddRotor();
+            if (GUILayout.Button("+  БАТАРЕЯ", menuExitButtonStyle, GUILayout.Height(38f)))
+                builder.AddBattery();
+            GUILayout.EndHorizontal();
+
+            GUILayout.BeginHorizontal();
+            if (GUILayout.Button("+  ХВОСТ", menuExitButtonStyle, GUILayout.Height(38f)))
+                builder.AddTail();
+            if (GUILayout.Button("+  КАМЕРА", menuExitButtonStyle, GUILayout.Height(38f)))
+                builder.AddCamera();
+            GUILayout.EndHorizontal();
+
+            GUILayout.Space(13f);
+            GUILayout.Label("ГОТОВЫЕ ПЛАТФОРМЫ", menuSubtitleStyle);
+            if (GUILayout.Button("TRAINER  /  УЧЕБНЫЙ САМОЛЁТ", menuExitButtonStyle,
+                GUILayout.Height(34f)))
+                builder.ApplyPreset(0);
+            if (GUILayout.Button("QUAD  /  КВАДРОКОПТЕР", menuExitButtonStyle,
+                GUILayout.Height(34f)))
+                builder.ApplyPreset(1);
+            if (GUILayout.Button("GLIDER  /  ПЛАНЁР", menuExitButtonStyle,
+                GUILayout.Height(34f)))
+                builder.ApplyPreset(2);
+
+            AdminItemInventory inventory = AdminItemInventory.Instance;
+            if (inventory != null && (inventory.GetCount(AdminItemType.SuperEngine) > 0 ||
+                inventory.GetCount(AdminItemType.HyperEngine) > 0 ||
+                inventory.GetCount(AdminItemType.TitanWing) > 0 ||
+                inventory.GetCount(AdminItemType.SuperRotor) > 0))
+            {
+                GUILayout.Space(13f);
+                GUILayout.Label("ЭКСПЕРИМЕНТАЛЬНЫЕ МОДУЛИ", menuSubtitleStyle);
+                GUILayout.Label("Редкие улучшения из ADMIN-инвентаря", hintStyle);
+                bool previousEnabled = GUI.enabled;
+                bool canInstall = builder.Controller != null && !builder.Controller.FlightEnabled;
+                DrawAdminItemRow(AdminItemType.SuperEngine, canInstall, previousEnabled);
+                DrawAdminItemRow(AdminItemType.HyperEngine, canInstall, previousEnabled);
+                DrawAdminItemRow(AdminItemType.TitanWing, canInstall, previousEnabled);
+                DrawAdminItemRow(AdminItemType.SuperRotor, canInstall, previousEnabled);
+                GUI.enabled = previousEnabled;
+                if (placingAdminItem.HasValue &&
+                    GUILayout.Button("ОТМЕНИТЬ РАЗМЕЩЕНИЕ  (Esc)", menuExitButtonStyle))
+                    CancelAdminItemPlacement();
+                GUILayout.Label(adminItemStatus, hintStyle);
+            }
+
+            GUILayout.Space(13f);
+            GUILayout.Label("СЦЕНА И ПРОЕКТ", menuSubtitleStyle);
+            GUILayout.Label("Модулей установлено: " + builder.PartCount, labelStyle);
+            GUILayout.Label("Масса конструкции: " +
+                builder.EstimatedTotalMass.ToString("0.00") + " кг", hintStyle);
+            GUILayout.Label("ЛКМ по детали — выбрать. ПКМ — вращать камеру.", hintStyle);
+            if (GUILayout.Button("ОЧИСТИТЬ САМОЛЁТ", menuExitButtonStyle,
+                GUILayout.Height(34f)))
+                builder.ClearParts();
+            GUILayout.EndScrollView();
+            GUILayout.EndArea();
+
+            GUILayout.BeginArea(new Rect(rightPanel.x + 13f, rightPanel.y + 12f,
+                rightPanel.width - 26f, rightPanel.height - 24f));
+            inspectorScroll = GUILayout.BeginScrollView(inspectorScroll, false, true);
+            GUILayout.Label("ИНСПЕКТОР", menuSubtitleStyle, GUILayout.Height(24f));
+
+            CraftPart selectedPart = builder.SelectedPart;
+            if (selectedPart == null || selectedPart.IsDetached)
+            {
+                GUILayout.Space(18f);
+                GUILayout.Label("ДЕТАЛЬ НЕ ВЫБРАНА", titleStyle);
+                GUILayout.Label("Кликни по модулю самолёта в центральной области, чтобы открыть его параметры.",
+                    hintStyle, GUILayout.MinHeight(70f));
+            }
+            else
+            {
+                GUILayout.Space(4f);
+                GUILayout.Label(selectedPart.name, titleStyle, GUILayout.MinHeight(30f));
+                GUILayout.Label(selectedPart.Kind.ToString().ToUpperInvariant() +
+                    "  /  MODULE", menuSubtitleStyle);
+                GUILayout.Space(9f);
+                GUILayout.Label("ЦЕЛОСТНОСТЬ  " +
+                    (selectedPart.Integrity01 * 100f).ToString("0") + "%", labelStyle);
+                GUILayout.Label("ПРОЧНОСТЬ  " + selectedPart.Strength.ToString("0.0"),
+                    hintStyle);
+                GUILayout.Label("ПЛОЩАДЬ  " + selectedPart.SurfaceArea.ToString("0.00") +
+                    " м²   •   МАССА  " + selectedPart.PartMass.ToString("0.00") + " кг",
+                    hintStyle);
+
+                GUILayout.Space(13f);
+                GUILayout.Label("ПОЗИЦИЯ  /  МЕТРЫ", menuSubtitleStyle);
+                GUILayout.BeginHorizontal();
+                if (GUILayout.Button("X −", menuExitButtonStyle)) builder.MoveSelected(Vector3.left * 0.1f);
+                if (GUILayout.Button("X +", menuExitButtonStyle)) builder.MoveSelected(Vector3.right * 0.1f);
+                GUILayout.EndHorizontal();
+                GUILayout.BeginHorizontal();
+                if (GUILayout.Button("Y −", menuExitButtonStyle)) builder.MoveSelected(Vector3.down * 0.1f);
+                if (GUILayout.Button("Y +", menuExitButtonStyle)) builder.MoveSelected(Vector3.up * 0.1f);
+                GUILayout.EndHorizontal();
+                GUILayout.BeginHorizontal();
+                if (GUILayout.Button("Z −", menuExitButtonStyle)) builder.MoveSelected(Vector3.back * 0.1f);
+                if (GUILayout.Button("Z +", menuExitButtonStyle)) builder.MoveSelected(Vector3.forward * 0.1f);
+                GUILayout.EndHorizontal();
+
+                GUILayout.Space(11f);
+                GUILayout.Label("ОРИЕНТАЦИЯ  /  ГРАДУСЫ", menuSubtitleStyle);
+                GUILayout.BeginHorizontal();
+                if (GUILayout.Button("PITCH −", menuExitButtonStyle)) builder.RotateSelected(Vector3.right * -5f);
+                if (GUILayout.Button("PITCH +", menuExitButtonStyle)) builder.RotateSelected(Vector3.right * 5f);
+                GUILayout.EndHorizontal();
+                GUILayout.BeginHorizontal();
+                if (GUILayout.Button("YAW −", menuExitButtonStyle)) builder.RotateSelected(Vector3.up * -5f);
+                if (GUILayout.Button("YAW +", menuExitButtonStyle)) builder.RotateSelected(Vector3.up * 5f);
+                GUILayout.EndHorizontal();
+                GUILayout.BeginHorizontal();
+                if (GUILayout.Button("ROLL −", menuExitButtonStyle)) builder.RotateSelected(Vector3.forward * -5f);
+                if (GUILayout.Button("ROLL +", menuExitButtonStyle)) builder.RotateSelected(Vector3.forward * 5f);
+                GUILayout.EndHorizontal();
+
+                GUILayout.Space(11f);
+                GUILayout.Label("РАЗМЕР", menuSubtitleStyle);
+                GUILayout.BeginHorizontal();
+                if (GUILayout.Button("− 10%", menuExitButtonStyle)) builder.ScaleSelected(0.9f);
+                if (GUILayout.Button("+ 10%", menuExitButtonStyle)) builder.ScaleSelected(1.1f);
+                if (GUILayout.Button("ЗЕРКАЛО", menuExitButtonStyle)) builder.MirrorSelected();
+                GUILayout.EndHorizontal();
+                if (GUILayout.Button("УДАЛИТЬ МОДУЛЬ", menuExitButtonStyle,
+                    GUILayout.Height(35f)))
+                    builder.RemoveSelected();
+            }
+
+            GUILayout.Space(16f);
+            GUILayout.Label("БАЛАНС КОНСТРУКЦИИ", menuSubtitleStyle);
+            GUILayout.Label(builder.EstimatedTotalMass.ToString("0.00") + " кг",
+                titleStyle, GUILayout.Height(30f));
+            Vector3 center = builder.EstimatedCenterOfMassLocal;
+            GUILayout.Label("Центр масс  X " + center.x.ToString("0.00") +
+                "  Y " + center.y.ToString("0.00") +
+                "  Z " + center.z.ToString("0.00"), hintStyle);
+            GUILayout.Label("Всего модулей: " + builder.PartCount, hintStyle);
+            GUILayout.EndScrollView();
+            GUILayout.EndArea();
+
+            GUI.DrawTexture(new Rect(0f, Screen.height - 48f, Screen.width, 48f), panelTexture);
+            GUI.Label(new Rect(18f, Screen.height - 38f, Screen.width * 0.55f, 24f),
+                "ЛКМ  ВЫБОР   •   ПКМ  ОРБИТА   •   СКМ  ПАНОРАМА   •   КОЛЕСО  МАСШТАБ",
+                hintStyle);
+            GUI.Label(new Rect(Screen.width - 340f, Screen.height - 38f, 320f, 24f),
+                "WORKSHOP  /  DESIGN MODE", menuSubtitleStyle);
+        }
+
+        private void DrawFlightHud(CraftController craft)
+        {
+            float hudHeight = Mathf.Min(Screen.height - 36f, 370f);
+            GUI.Box(new Rect(18f, 18f, 326f, hudHeight), GUIContent.none, menuPanelStyle);
+            GUILayout.BeginArea(new Rect(34f, 28f, 294f, hudHeight - 22f));
+            GUILayout.Label("AEROFORGE  /  FLIGHT DECK", menuSubtitleStyle);
+            GUILayout.Label("ПОЛЁТНЫЕ ИСПЫТАНИЯ", titleStyle, GUILayout.Height(36f));
+            GUILayout.Label("СКОРОСТЬ", menuSubtitleStyle);
+            GUILayout.Label(craft.SpeedKmh.ToString("0") + "  км/ч",
+                titleStyle, GUILayout.Height(42f));
+            GUILayout.Label("ГАЗ: " + craft.ThrottlePercent + "%  •  Shift / Ctrl",
+                menuSubtitleStyle);
+            GUILayout.Label("ПОДЪЁМ: " + craft.CurrentLiftForce.ToString("0") +
+                " Н  •  ВЕС: " + craft.CurrentWeightNewtons.ToString("0") + " Н", hintStyle);
+            GUILayout.Label("КРЫЛЬЯ: " + craft.CurrentWingLiftForce.ToString("0") +
+                " Н  •  РОТОРЫ: " + craft.CurrentRotorLiftForce.ToString("0") + " Н",
+                hintStyle);
+            GUILayout.Label("ТЯГА ДВИГАТЕЛЕЙ: " +
+                craft.CurrentEngineThrustForce.ToString("0") + " Н", hintStyle);
+            GUILayout.Label("ТЯГА РОТОРОВ: " +
+                craft.CurrentRotorThrustForce.ToString("0") + " Н", hintStyle);
+            GUILayout.Label("ВЫСОТА  " + craft.Altitude.ToString("0.0") + " м", labelStyle);
+            GUILayout.Label("МОДУЛЕЙ  " + builder.PartCount, hintStyle);
+            AircraftLandingGear gear = builder.LandingGear;
+            if (gear != null)
+                GUILayout.Label("КОЛЁСА: " + gear.GroundedWheelCount + "/3  •  " +
+                    (gear.IsGrounded ? "КОНТАКТ С ПОЛОСОЙ" : "В ВОЗДУХЕ"), hintStyle);
+            GUILayout.Label(TestRangeMapBuilder.GetMapName(selectedTestMap) + "  •  КП " +
+                checkpointProgress + "/" + checkpointCount, menuSubtitleStyle);
+            float elapsed = (mapCompletedAt > 0f ? mapCompletedAt : Time.time) - mapStartedAt;
+            GUILayout.Label(mapCompletedAt > 0f
+                ? "МАРШРУТ ПРОЙДЕН  •  " + elapsed.ToString("0.0") + " сек"
+                : "ВРЕМЯ  " + elapsed.ToString("0.0") + " сек", hintStyle);
+            GUILayout.Space(8f);
+            if (GUILayout.Button("ВЕРНУТЬСЯ В КОНСТРУКТОР", menuExitButtonStyle,
+                GUILayout.Height(36f)))
+            {
+                craft.SetFlightEnabled(false);
+                workshopCameraInitialized = false;
+            }
+            if (GUILayout.Button("РЕСПАВН САМОЛЁТА", menuButtonStyle,
+                GUILayout.Height(36f)))
+                RespawnAircraft();
+            GUILayout.EndArea();
+
+            GUI.Label(new Rect(18f, Screen.height - 30f, 760f, 22f),
+                "W / S  ТАНГАЖ    •    A / D  КРЕН    •    Q / E  РЫСКАНИЕ    •    SHIFT / CTRL  ТЯГА",
+                hintStyle);
+        }
+
         private void DrawAdminItemQuickbar(bool flying)
         {
             AdminItemInventory inventory = AdminItemInventory.Instance;
@@ -1178,126 +1545,23 @@ namespace AeroForge
                 DrawSessionMenuButton();
                 return;
             }
+
             CraftController craft = builder.Controller;
             bool flying = craft.FlightEnabled;
-
-            float hudHeight = flying ? 350f : Mathf.Min(Screen.height - 36f, 760f);
-            GUI.Box(new Rect(18f, 18f, 326f, hudHeight), GUIContent.none, menuPanelStyle);
-            GUILayout.BeginArea(new Rect(34f, 28f, 294f, hudHeight - 22f));
-            constructorScroll = GUILayout.BeginScrollView(constructorScroll);
-            GUILayout.Label("AEROFORGE  /  FLIGHT DECK", menuSubtitleStyle);
-            GUILayout.Label(flying ? "ПОЛЁТНЫЕ ИСПЫТАНИЯ" : "СБОРКА ЛЕТАТЕЛЬНОГО АППАРАТА", titleStyle, GUILayout.Height(36f));
-            GUILayout.Label(flying ? "СИСТЕМЫ ПОЛЁТА" : "МОДУЛИ КОНСТРУКЦИИ", menuSubtitleStyle);
-            GUILayout.Space(6f);
-            if (!flying)
+            if (flying)
             {
-                GUILayout.Label("Добавляй секции и проверяй свою конструкцию.", hintStyle);
-                GUILayout.Space(8f);
-                GUILayout.BeginHorizontal();
-                if (GUILayout.Button("+ КРЫЛО", buttonStyle)) builder.AddWingPair();
-                if (GUILayout.Button("+ ДВИГАТЕЛЬ", buttonStyle)) builder.AddEngine();
-                GUILayout.EndHorizontal();
-                GUILayout.BeginHorizontal();
-                if (GUILayout.Button("+ РОТОР", buttonStyle)) builder.AddRotor();
-                if (GUILayout.Button("+ АКБ", buttonStyle)) builder.AddBattery();
-                GUILayout.EndHorizontal();
-                GUILayout.BeginHorizontal();
-                if (GUILayout.Button("+ ХВОСТ", buttonStyle)) builder.AddTail();
-                if (GUILayout.Button("+ КАМЕРА", buttonStyle)) builder.AddCamera();
-                GUILayout.EndHorizontal();
-
-                GUILayout.Space(8f);
-                GUILayout.Label("ГОТОВЫЕ КОНСТРУКЦИИ", menuSubtitleStyle);
-                GUILayout.BeginHorizontal();
-                if (GUILayout.Button("ТРЕНЕР", buttonStyle)) builder.ApplyPreset(0);
-                if (GUILayout.Button("КВАДРОКОПТЕР", buttonStyle)) builder.ApplyPreset(1);
-                if (GUILayout.Button("ПЛАНЁР", buttonStyle)) builder.ApplyPreset(2);
-                GUILayout.EndHorizontal();
-
-                GUILayout.Space(8f);
-                GUILayout.Label("РЕДАКТОР МОДУЛЕЙ", menuSubtitleStyle);
-                GUILayout.Label("Выбрано: " + builder.SelectedPartName, hintStyle);
-                GUILayout.BeginHorizontal();
-                if (GUILayout.Button("◀ ПРЕД.", buttonStyle)) builder.SelectPart(-1);
-                if (GUILayout.Button("СЛЕД. ▶", buttonStyle)) builder.SelectPart(1);
-                if (GUILayout.Button("ЗЕРКАЛО", buttonStyle)) builder.MirrorSelected();
-                GUILayout.EndHorizontal();
-                GUILayout.BeginHorizontal();
-                if (GUILayout.Button("X−", buttonStyle)) builder.MoveSelected(Vector3.left * 0.15f);
-                if (GUILayout.Button("X+", buttonStyle)) builder.MoveSelected(Vector3.right * 0.15f);
-                if (GUILayout.Button("Y−", buttonStyle)) builder.MoveSelected(Vector3.down * 0.15f);
-                if (GUILayout.Button("Y+", buttonStyle)) builder.MoveSelected(Vector3.up * 0.15f);
-                GUILayout.EndHorizontal();
-                GUILayout.BeginHorizontal();
-                if (GUILayout.Button("Z−", buttonStyle)) builder.MoveSelected(Vector3.back * 0.15f);
-                if (GUILayout.Button("Z+", buttonStyle)) builder.MoveSelected(Vector3.forward * 0.15f);
-                if (GUILayout.Button("ПОВЕРНУТЬ −", buttonStyle)) builder.RotateSelected(Vector3.up * -5f);
-                if (GUILayout.Button("ПОВЕРНУТЬ +", buttonStyle)) builder.RotateSelected(Vector3.up * 5f);
-                GUILayout.EndHorizontal();
-                GUILayout.BeginHorizontal();
-                if (GUILayout.Button("МАСШТАБ −", buttonStyle)) builder.ScaleSelected(0.92f);
-                if (GUILayout.Button("МАСШТАБ +", buttonStyle)) builder.ScaleSelected(1.08f);
-                if (GUILayout.Button("УДАЛИТЬ МОДУЛЬ", menuExitButtonStyle)) builder.RemoveSelected();
-                GUILayout.EndHorizontal();
-                Vector3 centerOfMass = builder.EstimatedCenterOfMassLocal;
-                GUILayout.Label("МАССА: " + builder.EstimatedTotalMass.ToString("0.0") + " кг  •  ЦТ: " +
-                    centerOfMass.x.ToString("0.00") + ", " + centerOfMass.y.ToString("0.00") + ", " +
-                    centerOfMass.z.ToString("0.00"), hintStyle);
-                GUILayout.Space(7f);
-                GUILayout.BeginHorizontal();
-                if (GUILayout.Button("СОХРАНИТЬ", buttonStyle)) builder.SaveDesign();
-                if (GUILayout.Button("ЗАГРУЗИТЬ", buttonStyle)) builder.LoadDesign();
-                GUILayout.EndHorizontal();
-                if (GUILayout.Button("ОЧИСТИТЬ КОНСТРУКЦИЮ", menuExitButtonStyle)) builder.ClearParts();
-                if (GUILayout.Button("ВОССТАНОВИТЬ САМОЛЁТ", menuExitButtonStyle)) RespawnAircraft();
-                GUILayout.Space(8f);
-                GUILayout.Label("УСТАНОВЛЕНО МОДУЛЕЙ", menuSubtitleStyle);
-                GUILayout.Label(builder.PartCount.ToString(), menuTitleStyle, GUILayout.Height(48f));
-                if (GUILayout.Button("▶  НАЧАТЬ ИСПЫТАНИЯ", menuButtonStyle)) craft.SetFlightEnabled(true);
+                DrawFlightHud(craft);
+                DrawAdminItemQuickbar(true);
+                DrawSessionMenuButton();
             }
             else
             {
-                GUILayout.BeginVertical(menuPanelStyle);
-                GUILayout.Label("СКОРОСТЬ", menuSubtitleStyle);
-                GUILayout.Label(craft.SpeedKmh.ToString("0") + "  км/ч", menuTitleStyle, GUILayout.Height(48f));
-                GUILayout.Label("ГАЗ: " + craft.ThrottlePercent +
-                    "%  •  Shift / Ctrl", menuSubtitleStyle);
-                GUILayout.Label("ПОДЪЁМ: " + craft.CurrentLiftForce.ToString("0") +
-                    " Н  •  ВЕС: " + craft.CurrentWeightNewtons.ToString("0") + " Н", hintStyle);
-                GUILayout.Label("КРЫЛЬЯ: " + craft.CurrentWingLiftForce.ToString("0") +
-                    " Н  •  РОТОРЫ: " + craft.CurrentRotorLiftForce.ToString("0") + " Н",
-                    hintStyle);
-                GUILayout.Label("ТЯГА ДВИГАТЕЛЕЙ: " +
-                    craft.CurrentEngineThrustForce.ToString("0") + " Н", hintStyle);
-                GUILayout.Label("ТЯГА РОТОРОВ: " +
-                    craft.CurrentRotorThrustForce.ToString("0") + " Н", hintStyle);
-                GUILayout.Label("ВЫСОТА  " + craft.Altitude.ToString("0.0") + " м", labelStyle);
-                GUILayout.Label("МОДУЛЕЙ  " + builder.PartCount + "  •  ДВИГАТЕЛИ / КРЫЛЬЯ", hintStyle);
-                AircraftLandingGear gear = builder.LandingGear;
-                if (gear != null)
-                    GUILayout.Label("КОЛЁСА: " + gear.GroundedWheelCount + "/3  •  " +
-                        (gear.IsGrounded ? "КОНТАКТ С ПОЛОСОЙ" : "В ВОЗДУХЕ"), hintStyle);
-                GUILayout.Label(TestRangeMapBuilder.GetMapName(selectedTestMap) + "  •  КП " +
-                    checkpointProgress + "/" + checkpointCount, menuSubtitleStyle);
-                float elapsed = (mapCompletedAt > 0f ? mapCompletedAt : Time.time) - mapStartedAt;
-                GUILayout.Label(mapCompletedAt > 0f
-                    ? "МАРШРУТ ПРОЙДЕН  •  " + elapsed.ToString("0.0") + " сек"
-                    : "ВРЕМЯ  " + elapsed.ToString("0.0") + " сек", hintStyle);
-                GUILayout.EndVertical();
-                GUILayout.Space(8f);
-                if (GUILayout.Button("ВЕРНУТЬСЯ В КОНСТРУКТОР", menuExitButtonStyle)) craft.SetFlightEnabled(false);
-                if (GUILayout.Button("РЕСПАВН САМОЛЁТА", menuButtonStyle)) RespawnAircraft();
-                GUILayout.Space(8f);
-                GUILayout.Label("W / S — тангаж     A / D — крен", hintStyle);
-                GUILayout.Label("Shift — увеличить газ     Ctrl — уменьшить газ", hintStyle);
-                GUILayout.Label("Q / E — рыскание", hintStyle);
-                GUILayout.Label("Space — тормоз     Q / E — руление на земле", hintStyle);
+                DrawWorkshopEditor();
             }
-            GUILayout.EndScrollView();
-            GUILayout.EndArea();
-            DrawAdminItemQuickbar(flying);
-            DrawSessionMenuButton();
-            GUI.Label(new Rect(18f, Screen.height - 30f, 760f, 22f), "AeroForge  •  W/S тангаж  •  A/D крен  •  Q/E рыскание  •  Shift/Ctrl тяга", hintStyle);
+
+            GUI.Label(new Rect(18f, Screen.height - 25f, 600f, 20f),
+                "AeroForge  •  " + (flying ? "FLIGHT TEST" : "AIRCRAFT WORKSHOP"),
+                hintStyle);
         }
     }
 }

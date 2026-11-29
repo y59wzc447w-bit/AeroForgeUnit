@@ -593,6 +593,22 @@ namespace AeroForge
             return true;
         }
 
+        public bool SelectPart(CraftPart target)
+        {
+            if (!CanBuild()) return false;
+            if (target == null)
+            {
+                selectedPart = null;
+                return true;
+            }
+
+            if (target.IsDetached || !partObjects.Contains(target.gameObject))
+                return false;
+
+            selectedPart = target;
+            return true;
+        }
+
         public bool MoveSelected(Vector3 localDelta)
         {
             if (!CanBuild() || selectedPart == null || selectedPart.IsDetached) return false;

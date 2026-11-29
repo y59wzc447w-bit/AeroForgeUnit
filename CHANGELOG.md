@@ -1,5 +1,14 @@
 # AeroForge changelog
 
+## v0.6.28 — 2026-11-29
+
+- Rebuilt the aircraft workshop as a three-zone editor: component library on the left, unobstructed 3D assembly viewport in the centre, and a live module inspector on the right.
+- Added direct click selection of aircraft modules in the 3D viewport, with dedicated position, pitch / yaw / roll, scale, mirror and delete controls.
+- Added free workshop camera orbit, pan and zoom controls; the chase camera now returns automatically for flight testing.
+- Added a persistent top action bar for loading, saving, returning to the main menu and starting flight tests.
+- Integrated available experimental Admin modules into the component library while keeping the in-flight quickbar separate.
+- Updated public lobby game-version metadata to 0.6.28.
+
 ## v0.6.27 — 2026-11-29
 
 - Fixed a takeoff-roll control bug: aileron roll input is now ignored while any landing-gear wheel still touches the ground; pitch input remains available for rotation once the aircraft has enough speed.
