@@ -1,5 +1,13 @@
 # AeroForge changelog
 
+## v0.6.24 — 2026-11-29
+
+- Increased standard rotor thrust scale from 1.15 to 1.8, giving a four-standard-rotor hybrid craft roughly 1.3x static thrust-to-weight at the latest observed flight-test mass.
+- Flight HUD now reports total upward support from wings plus rotor lift, with separate wing and rotor contributions; aircraft weight is taken from the live Rigidbody mass.
+- Engine durability now scales with engine output: standard engines retain baseline strength, Super Engines gain about 2x integrity, and Hyper Engines gain up to 3x integrity.
+- Collision damage is assigned only to the module collider that actually contacted the surface, preventing the nearest engine from being damaged by an unrelated fuselage or landing-gear contact.
+- Added explicit module-detachment diagnostics to the Unity log, including module type, thrust rating, integrity, detachment reason, impact-normal speed and applied damage.
+
 ## v0.6.23 — 2026-11-29
 
 - Collision damage now uses velocity and impulse perpendicular to the contact surface, so normal runway rolling and tyre friction no longer count as destructive impacts.

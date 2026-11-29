@@ -561,7 +561,13 @@ namespace AeroForge
             module.Strength = strength;
             module.SurfaceArea = area;
             module.PartMass = mass;
-            module.MaxIntegrity = Mathf.Clamp(70f + mass * 24f, 75f, 155f);
+
+            float baseIntegrity = Mathf.Clamp(70f + mass * 24f, 75f, 220f);
+            float engineIntegrityMultiplier = kind == PartKind.Engine && strength > 0f
+                ? Mathf.Sqrt(Mathf.Clamp(strength / 380f, 1f, 9f))
+                : 1f;
+            module.MaxIntegrity = Mathf.Clamp(
+                baseIntegrity * engineIntegrityMultiplier, 75f, 600f);
             module.Integrity = module.MaxIntegrity;
             module.AttachTo(craftBody, controller);
             controller.RegisterPart(module);

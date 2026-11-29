@@ -11,7 +11,7 @@ namespace AeroForge
         [SerializeField, Range(0f, 1f)] private float throttle = 1f;
         [SerializeField] private float throttleChangeRate = 0.45f;
         [SerializeField] private float engineThrustScale = 0.48f;
-        [SerializeField] private float rotorThrustScale = 1.15f;
+        [SerializeField] private float rotorThrustScale = 1.8f;
         [SerializeField] private float liftScale = 0.25f;
         [SerializeField] private float gliderLaunchSpeed = 22f;
 
@@ -45,7 +45,12 @@ namespace AeroForge
         public float SpeedKmh => body == null || !IsFinite(body.velocity)
             ? 0f : body.velocity.magnitude * 3.6f;
         public int ThrottlePercent => Mathf.RoundToInt(Mathf.Clamp01(throttle) * 100f);
-        public float CurrentLiftForce { get; private set; }
+        public float CurrentWingLiftForce { get; private set; }
+        public float CurrentRotorLiftForce { get; private set; }
+        public float CurrentLiftForce => CurrentWingLiftForce + CurrentRotorLiftForce;
+        public float CurrentWeightNewtons => body == null || !IsFinite(body.mass)
+            ? 5f * Physics.gravity.magnitude
+            : body.mass * Physics.gravity.magnitude;
         public float Altitude => body == null || !IsFinite(body.position.y)
             ? 0f : body.position.y;
         public int AttachedPartCount => GetAttachedParts().Count;
@@ -192,7 +197,8 @@ namespace AeroForge
         public void HandleStructuralJointBreak(CraftPart part)
         {
             if (part == null || part.IsDetached) return;
-            DetachDamagedPart(part, part.transform.position, Vector3.zero);
+            DetachDamagedPart(part, part.transform.position, Vector3.zero,
+                "structural-joint-break", 0f, 0f);
         }
 
         private void HandleCollision(CraftPart directPart, Collision collision)
@@ -217,19 +223,19 @@ namespace AeroForge
             float damage = Mathf.Pow(Mathf.Max(0f, normalImpactSpeed - 3.2f), 2f) * 1.65f
                          + normalImpulseMagnitude * 0.045f;
 
+            // Damage only the module whose collider actually received this contact.
+            // Picking the globally nearest module could tear off an engine when the
+            // fuselage or landing gear merely touched the runway nearby.
             CraftPart struckPart = directPart;
             if (struckPart == null || struckPart.IsDetached)
             {
-                float nearestDistance = float.MaxValue;
-                foreach (CraftPart part in GetAttachedParts())
+                Collider contactedCollider = hit.thisCollider;
+                if (contactedCollider != null)
                 {
-                    if (part == null || part.IsDetached) continue;
-                    float distance = Vector3.Distance(part.transform.position, hit.point);
-                    if (distance < nearestDistance)
-                    {
-                        nearestDistance = distance;
-                        struckPart = part;
-                    }
+                    CraftPart contactPart = contactedCollider.GetComponentInParent<CraftPart>();
+                    if (contactPart != null && !contactPart.IsDetached &&
+                        contactPart.transform.IsChildOf(transform))
+                        struckPart = contactPart;
                 }
             }
 
@@ -250,7 +256,8 @@ namespace AeroForge
             }
 
             if (remaining <= 0f)
-                DetachDamagedPart(struckPart, hit.point, normalImpactImpulse);
+                DetachDamagedPart(struckPart, hit.point, normalImpactImpulse,
+                    "impact", normalImpactSpeed, damage);
         }
 
         private SoftBodyDeformer FindNearestSoftBody(CraftPart directPart, Vector3 hitPoint)
@@ -304,9 +311,20 @@ namespace AeroForge
             return nearest;
         }
 
-        private void DetachDamagedPart(CraftPart part, Vector3 hitPoint, Vector3 impactImpulse)
+        private void DetachDamagedPart(CraftPart part, Vector3 hitPoint,
+            Vector3 impactImpulse, string reason, float normalImpactSpeed,
+            float appliedDamage)
         {
             if (part == null || part.IsDetached) return;
+
+            Debug.LogWarning("AeroForge module detached: " + part.name +
+                " | kind=" + part.Kind +
+                " | strength=" + part.Strength.ToString("0") +
+                " | integrity=" + part.Integrity.ToString("0") + "/" +
+                    part.MaxIntegrity.ToString("0") +
+                " | reason=" + reason +
+                " | normalImpact=" + normalImpactSpeed.ToString("0.0") + " m/s" +
+                " | damage=" + appliedDamage.ToString("0.0"));
 
             Rigidbody detachedBody = part.DetachFromCraft();
             if (detachedBody == null) return;
@@ -398,7 +416,8 @@ namespace AeroForge
             body.angularVelocity = Vector3.zero;
             body.Sleep();
             body.WakeUp();
-            CurrentLiftForce = 0f;
+            CurrentWingLiftForce = 0f;
+            CurrentRotorLiftForce = 0f;
 
             lastSafePosition = recoveryPosition;
             lastSafeRotation = recoveryRotation;
@@ -449,7 +468,8 @@ namespace AeroForge
                 return;
 
             StoreSafePoseIfValid();
-            CurrentLiftForce = 0f;
+            CurrentWingLiftForce = 0f;
+            CurrentRotorLiftForce = 0f;
             List<CraftPart> parts = GetAttachedParts();
             float power = Mathf.Clamp01(throttle);
             Vector3 velocity = body.velocity;
@@ -487,8 +507,14 @@ namespace AeroForge
                     case PartKind.Rotor:
                     {
                         float rotorThrust = Mathf.Max(0f, part.Strength * rotorThrustScale);
-                        body.AddForceAtPosition(part.transform.up * rotorThrust * power,
-                            part.transform.position, ForceMode.Force);
+                        Vector3 rotorForce = part.transform.up * rotorThrust * power;
+                        if (IsFinite(rotorForce))
+                        {
+                            body.AddForceAtPosition(rotorForce,
+                                part.transform.position, ForceMode.Force);
+                            CurrentRotorLiftForce += Mathf.Max(0f,
+                                Vector3.Dot(rotorForce, Vector3.up));
+                        }
                         break;
                     }
 
@@ -550,7 +576,7 @@ namespace AeroForge
                             {
                                 body.AddForceAtPosition(liftForce,
                                     part.transform.position, ForceMode.Force);
-                                CurrentLiftForce += Mathf.Max(0f,
+                                CurrentWingLiftForce += Mathf.Max(0f,
                                     Vector3.Dot(liftForce, Vector3.up));
                             }
 
