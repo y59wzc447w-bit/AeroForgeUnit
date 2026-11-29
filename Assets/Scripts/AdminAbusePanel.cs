@@ -35,6 +35,8 @@ namespace AeroForge
         private Texture2D buttonHoverTexture;
         private Vector2 adminScroll;
 
+        public bool IsOpen => isOpen;
+
         public void Initialize(GameBootstrap owner)
         {
             bootstrap = owner;
@@ -91,16 +93,17 @@ namespace AeroForge
 
             if (!isOpen)
             {
-                if (GUI.Button(new Rect(Screen.width - 142f, 48f, 126f, 30f),
+                float toggleY = Mathf.Min(204f, Mathf.Max(48f, Screen.height - 76f));
+                if (GUI.Button(new Rect(Screen.width - 142f, toggleY, 126f, 30f),
                     "ADMIN  •  F8", buttonStyle))
                     isOpen = true;
                 return;
             }
 
             float width = Mathf.Min(390f, Screen.width - 24f);
-            float height = Mathf.Min(540f, Screen.height - 70f);
+            float y = Mathf.Min(204f, Mathf.Max(48f, Screen.height - 76f));
+            float height = Mathf.Max(160f, Mathf.Min(540f, Screen.height - y - 18f));
             float x = Screen.width - width - 12f;
-            float y = 48f;
             GUI.Box(new Rect(x, y, width, height), GUIContent.none, panelStyle);
 
             GUILayout.BeginArea(new Rect(x + 16f, y + 12f, width - 32f, height - 24f));

@@ -22,6 +22,7 @@ namespace AeroForge
         private Vector2 multiplayerLobbyScroll;
         private Vector2 constructorScroll;
         private Vector2 inspectorScroll;
+        private Vector2 mapSelectionScroll;
         private bool workshopCameraInitialized;
         private float workshopOrbitYaw = -28f;
         private float workshopOrbitPitch = 20f;
@@ -32,10 +33,12 @@ namespace AeroForge
         private GameObject adminPlacementPreview;
         private AdminItemType? placingAdminItem;
         private AeroForgeAutoUpdater autoUpdater;
+        private AdminAbusePanel adminPanel;
         private Quaternion adminPlacementRotation = Quaternion.identity;
 
         public bool IsGameStarted => gameStarted;
         public bool IsPlacingAdminItem => placingAdminItem.HasValue;
+        public bool IsAdminPanelOpen => adminPanel != null && adminPanel.IsOpen;
 
         private GUIStyle titleStyle;
         private GUIStyle labelStyle;
@@ -68,7 +71,7 @@ namespace AeroForge
             autoUpdater = gameObject.AddComponent<AeroForgeAutoUpdater>();
             if (AdminItemInventory.Instance == null)
                 gameObject.AddComponent<AdminItemInventory>();
-            AdminAbusePanel adminPanel = gameObject.AddComponent<AdminAbusePanel>();
+            adminPanel = gameObject.AddComponent<AdminAbusePanel>();
             adminPanel.Initialize(this);
             SetupMainMenu();
         }
@@ -645,7 +648,10 @@ namespace AeroForge
 
             GUI.enabled = previousEnabled;
             if (showStatus)
-                GUILayout.Label(autoUpdater.StatusMessage, hintStyle, GUILayout.MinHeight(20f));
+            {
+                GUILayout.Space(5f);
+                GUILayout.Label(autoUpdater.StatusMessage, hintStyle, GUILayout.MinHeight(22f));
+            }
         }
 
         private void DrawSessionMenuButton()
@@ -864,14 +870,17 @@ namespace AeroForge
         {
             EnsureStyles();
             GUI.DrawTexture(new Rect(0f, 0f, Screen.width, Screen.height), overlayTexture);
-            float panelWidth = Mathf.Min(620f, Screen.width - 32f);
-            float panelHeight = Mathf.Min(660f, Screen.height - 32f);
+            float panelWidth = Mathf.Min(700f, Screen.width - 32f);
+            float panelHeight = Mathf.Min(780f, Screen.height - 24f);
             Rect panel = new Rect((Screen.width - panelWidth) * 0.5f,
                 (Screen.height - panelHeight) * 0.5f, panelWidth, panelHeight);
             GUI.Box(panel, GUIContent.none, menuPanelStyle);
 
-            GUILayout.BeginArea(new Rect(panel.x + 38f, panel.y + 24f,
-                panel.width - 76f, panel.height - 48f));
+            Rect content = new Rect(panel.x + 30f, panel.y + 18f,
+                panel.width - 60f, panel.height - 36f);
+            GUILayout.BeginArea(content);
+            mapSelectionScroll = GUILayout.BeginScrollView(mapSelectionScroll,
+                GUILayout.Width(content.width), GUILayout.Height(content.height));
             GUILayout.BeginHorizontal();
             if (GUILayout.Button("← НАЗАД", menuExitButtonStyle, GUILayout.Width(136f)))
                 showMapSelection = false;
@@ -894,15 +903,16 @@ namespace AeroForge
                 GUILayout.Space(4f);
             }
 
-            GUILayout.FlexibleSpace();
+            GUILayout.Space(10f);
             GUILayout.Label("ВЫБРАНО: " + TestRangeMapBuilder.GetMapName(selectedTestMap),
                 menuSubtitleStyle);
             if (GUILayout.Button("СОБРАТЬ САМОЛЁТ НА ЭТОЙ КАРТЕ", menuButtonStyle,
-                GUILayout.Height(46f)))
+                GUILayout.Height(50f)))
             {
                 showMapSelection = false;
                 BeginGame();
             }
+            GUILayout.EndScrollView();
             GUILayout.EndArea();
         }
 
@@ -1133,12 +1143,12 @@ namespace AeroForge
 
         private float WorkshopLeftWidth()
         {
-            return Mathf.Clamp(Screen.width * 0.19f, 224f, 278f);
+            return Mathf.Clamp(Screen.width * 0.19f, 224f, 330f);
         }
 
         private float WorkshopRightWidth()
         {
-            return Mathf.Clamp(Screen.width * 0.21f, 254f, 302f);
+            return Mathf.Clamp(Screen.width * 0.21f, 254f, 350f);
         }
 
         private bool IsPointerOverWorkshopUi()
@@ -1259,7 +1269,8 @@ namespace AeroForge
             Rect leftPanel = new Rect(leftX, panelTop, leftWidth, panelHeight);
             Rect rightPanel = new Rect(rightX, panelTop, rightWidth, panelHeight);
             GUI.Box(leftPanel, GUIContent.none, menuPanelStyle);
-            GUI.Box(rightPanel, GUIContent.none, menuPanelStyle);
+            if (!IsAdminPanelOpen)
+                GUI.Box(rightPanel, GUIContent.none, menuPanelStyle);
 
             GUILayout.BeginArea(new Rect(leftPanel.x + 12f, leftPanel.y + 12f,
                 leftPanel.width - 24f, leftPanel.height - 24f));
@@ -1335,6 +1346,8 @@ namespace AeroForge
             GUILayout.EndScrollView();
             GUILayout.EndArea();
 
+            if (!IsAdminPanelOpen)
+            {
             GUILayout.BeginArea(new Rect(rightPanel.x + 13f, rightPanel.y + 12f,
                 rightPanel.width - 26f, rightPanel.height - 24f));
             inspectorScroll = GUILayout.BeginScrollView(inspectorScroll, false, true);
@@ -1416,6 +1429,7 @@ namespace AeroForge
             GUILayout.Label("Всего модулей: " + builder.PartCount, hintStyle);
             GUILayout.EndScrollView();
             GUILayout.EndArea();
+            }
 
             GUI.DrawTexture(new Rect(0f, Screen.height - 48f, Screen.width, 48f), panelTexture);
             GUI.Label(new Rect(18f, Screen.height - 38f, Screen.width * 0.55f, 24f),
@@ -1541,7 +1555,7 @@ namespace AeroForge
             EnsureStyles();
             if (builder == null || builder.Controller == null)
             {
-                DrawAdminItemQuickbar(false);
+                if (!IsAdminPanelOpen) DrawAdminItemQuickbar(false);
                 DrawSessionMenuButton();
                 return;
             }
@@ -1551,7 +1565,7 @@ namespace AeroForge
             if (flying)
             {
                 DrawFlightHud(craft);
-                DrawAdminItemQuickbar(true);
+                if (!IsAdminPanelOpen) DrawAdminItemQuickbar(true);
                 DrawSessionMenuButton();
             }
             else

@@ -1,5 +1,16 @@
 # AeroForge changelog
 
+## v0.6.29 — 2026-11-29
+
+- Fixed free-editor mouse input leaking through the left tools, top-right session controls, bottom-right module quickbar and Admin Abuse panel; camera orbit, pan and zoom now ignore UI regions.
+- Prevented movement / rotation shortcuts from changing a selected object while its name field is focused.
+- Widened the aircraft component library and module inspector to prevent cut-off labels and horizontal overflow.
+- Made the test-map selection panel scrollable and taller so the start button remains reachable on shorter displays.
+- Repositioned the Admin Abuse panel between the session controls and the lower-right module quickbar; the workshop inspector and quickbar now yield space while it is open.
+- Added spacing under update buttons so updater status text no longer collides with the controls.
+- Public lobby setup now reports a missing Unity Cloud Project ID directly and includes nested Unity Services errors in the status message.
+- Updated public lobby game-version metadata to 0.6.29.
+
 ## v0.6.28 — 2026-11-29
 
 - Rebuilt the aircraft workshop as a three-zone editor: component library on the left, unobstructed 3D assembly viewport in the centre, and a live module inspector on the right.

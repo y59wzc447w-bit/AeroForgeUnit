@@ -93,7 +93,7 @@ namespace AeroForge
         private void HandleMouseSelectionAndDrag()
         {
             Vector3 mouse = Input.mousePosition;
-            bool overPanel = mouse.x < PanelWidth + 18f || mouse.y < 44f;
+            bool overPanel = IsPointerOverEditorUi();
 
             if (Input.GetMouseButtonDown(0) && !overPanel)
             {
@@ -146,6 +146,8 @@ namespace AeroForge
 
         private void HandleCameraControls()
         {
+            if (editorCamera == null || IsPointerOverEditorUi()) return;
+
             if (Input.GetMouseButton(1))
             {
                 orbitYaw += Input.GetAxis("Mouse X") * 3.0f;
@@ -172,6 +174,46 @@ namespace AeroForge
             }
         }
 
+        private bool IsPointerOverEditorUi()
+        {
+            Vector3 mouse = Input.mousePosition;
+            float guiY = Screen.height - mouse.y;
+
+            if (mouse.x < PanelWidth + 18f || guiY < 48f)
+                return true;
+
+            // The session / graphics panel in the top-right corner.
+            if (mouse.x >= Screen.width - 252f && guiY >= 8f && guiY <= 202f)
+                return true;
+
+            // ADMIN toggle and the expanded Admin Abuse panel share this anchor.
+            float adminTop = Mathf.Min(204f, Mathf.Max(48f, Screen.height - 76f));
+            if (mouse.x >= Screen.width - 152f && guiY >= adminTop - 8f &&
+                guiY <= adminTop + 46f)
+                return true;
+
+            GameBootstrap bootstrap = GetComponent<GameBootstrap>();
+            if (bootstrap != null && bootstrap.IsAdminPanelOpen)
+            {
+                float adminWidth = Mathf.Min(390f, Screen.width - 24f);
+                float adminHeight = Mathf.Max(160f,
+                    Mathf.Min(540f, Screen.height - adminTop - 18f));
+                float adminX = Screen.width - adminWidth - 12f;
+                if (mouse.x >= adminX - 8f && guiY >= adminTop - 8f &&
+                    guiY <= adminTop + adminHeight + 8f)
+                    return true;
+            }
+
+            // The experimental-module quickbar sits in the lower-right corner.
+            float quickbarWidth = Mathf.Min(330f, Mathf.Max(250f, Screen.width - 360f));
+            float quickbarX = Mathf.Max(350f, Screen.width - quickbarWidth - 18f);
+            if (mouse.x >= quickbarX - 8f && guiY >= Screen.height - 302f &&
+                guiY <= Screen.height - 8f)
+                return true;
+
+            return false;
+        }
+
         private void UpdateEditorCamera()
         {
             if (editorCamera == null) return;
@@ -182,7 +224,10 @@ namespace AeroForge
 
         private void HandleTransformShortcuts()
         {
-            if (selected == null) return;
+            if (selected == null ||
+                GUI.GetNameOfFocusedControl() == "CreativeEditorObjectName")
+                return;
+
             float speed = (Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift))
                 ? 12f : 4f;
             Vector3 movement = Vector3.zero;
@@ -621,6 +666,7 @@ namespace AeroForge
             else
             {
                 GUILayout.Label("Название", smallStyle);
+                GUI.SetNextControlName("CreativeEditorObjectName");
                 selected.name = GUILayout.TextField(selected.name);
             }
 

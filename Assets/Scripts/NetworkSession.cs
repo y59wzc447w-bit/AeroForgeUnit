@@ -24,7 +24,7 @@ namespace AeroForge
         private const int MaxPlayers = 8;
         private const string RelayCodeKey = "RelayJoinCode";
         private const string VersionKey = "GameVersion";
-        private const string GameVersion = "0.6.28";
+        private const string GameVersion = "0.6.29";
         private const float LobbyHeartbeatSeconds = 15f;
 
         public static NetworkSession Instance { get; private set; }
@@ -157,6 +157,10 @@ namespace AeroForge
         private async Task InitializeServicesCoreAsync()
         {
             Status = "Подключение к Unity Services...";
+            if (string.IsNullOrWhiteSpace(Application.cloudProjectId))
+                throw new InvalidOperationException(
+                    "Не указан Unity Cloud Project ID. Привяжи проект через Unity Project Settings → Services и собери игру заново.");
+
             if (UnityServices.State == ServicesInitializationState.Initializing)
             {
                 while (UnityServices.State == ServicesInitializationState.Initializing)
@@ -446,8 +450,21 @@ namespace AeroForge
         private void SetServiceError(string prefix, Exception exception)
         {
             Debug.LogException(exception);
-            string details = exception.Message;
-            if (details.Length > 150) details = details.Substring(0, 150);
+
+            List<string> messages = new List<string>();
+            for (Exception current = exception; current != null; current = current.InnerException)
+            {
+                string message = current.Message;
+                if (!string.IsNullOrWhiteSpace(message) && !messages.Contains(message))
+                    messages.Add(message.Trim());
+            }
+
+            string details = messages.Count > 0
+                ? string.Join(" → ", messages.ToArray())
+                : "Причина не указана";
+            if (details.Length > 260)
+                details = details.Substring(0, 257) + "...";
+
             Status = prefix + ": " + details;
             if (bootstrap != null) bootstrap.OnNetworkConnectionFailed(Status);
         }
