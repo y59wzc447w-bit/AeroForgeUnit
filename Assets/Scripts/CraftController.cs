@@ -12,7 +12,7 @@ namespace AeroForge
         [SerializeField] private float throttleChangeRate = 0.45f;
         [SerializeField] private float engineThrustScale = 0.48f;
         [SerializeField] private float rotorThrustScale = 1.15f;
-        [SerializeField] private float liftScale = 0.15f;
+        [SerializeField] private float liftScale = 0.25f;
         [SerializeField] private float gliderLaunchSpeed = 22f;
 
         [Header("Aerodynamics")]
@@ -199,12 +199,23 @@ namespace AeroForge
         {
             if (!flightEnabled || collision == null || collision.contactCount == 0) return;
 
-            float impactSpeed = collision.relativeVelocity.magnitude;
-            if (impactSpeed < 2.2f) return;
-
             ContactPoint hit = collision.GetContact(0);
-            float damage = Mathf.Pow(Mathf.Max(0f, impactSpeed - 3.2f), 2f) * 1.65f
-                         + collision.impulse.magnitude * 0.045f;
+
+            // Only the velocity component into the contact surface is an impact.
+            // Tangential speed is normal during a runway roll and must not destroy
+            // wings, engines or batteries simply because the aircraft is moving fast.
+            float normalImpactSpeed = Mathf.Abs(
+                Vector3.Dot(collision.relativeVelocity, hit.normal));
+            float normalImpulseMagnitude = Mathf.Abs(
+                Vector3.Dot(collision.impulse, hit.normal));
+            if (!IsFinite(normalImpactSpeed) || !IsFinite(normalImpulseMagnitude) ||
+                normalImpactSpeed < 2.2f)
+                return;
+
+            Vector3 normalImpactImpulse = Vector3.Dot(collision.impulse, hit.normal) *
+                hit.normal;
+            float damage = Mathf.Pow(Mathf.Max(0f, normalImpactSpeed - 3.2f), 2f) * 1.65f
+                         + normalImpulseMagnitude * 0.045f;
 
             CraftPart struckPart = directPart;
             if (struckPart == null || struckPart.IsDetached)
@@ -224,7 +235,8 @@ namespace AeroForge
 
             SoftBodyDeformer nearestSoftBody = FindNearestSoftBody(directPart, hit.point);
             if (nearestSoftBody != null)
-                nearestSoftBody.ApplyImpact(hit.point, collision.impulse, Mathf.Max(5f, damage));
+                nearestSoftBody.ApplyImpact(hit.point, normalImpactImpulse,
+                    Mathf.Max(5f, damage));
 
             if (struckPart == null || struckPart.IsDetached || damage < 8f) return;
 
@@ -238,7 +250,7 @@ namespace AeroForge
             }
 
             if (remaining <= 0f)
-                DetachDamagedPart(struckPart, hit.point, collision.impulse);
+                DetachDamagedPart(struckPart, hit.point, normalImpactImpulse);
         }
 
         private SoftBodyDeformer FindNearestSoftBody(CraftPart directPart, Vector3 hitPoint)
@@ -298,6 +310,8 @@ namespace AeroForge
 
             Rigidbody detachedBody = part.DetachFromCraft();
             if (detachedBody == null) return;
+
+            RecalculateMassProperties();
 
             detachedBody.velocity = body.GetPointVelocity(hitPoint);
             detachedBody.angularVelocity = body.angularVelocity;
@@ -391,6 +405,30 @@ namespace AeroForge
             hasSafePose = true;
             Debug.LogWarning("AeroForge: invalid aircraft physics state detected; " +
                 "restored the last safe pose and cleared invalid velocity.");
+        }
+
+        private void RecalculateMassProperties()
+        {
+            if (body == null) return;
+
+            // Keep the five-kilogram fuselage in the mass model and remove any module
+            // that has just separated. The compound collider's inertia must follow suit.
+            float totalMass = 5f;
+            Vector3 weightedLocalCenter = Vector3.zero;
+            foreach (CraftPart attachedPart in GetAttachedParts())
+            {
+                if (attachedPart == null || attachedPart.IsDetached) continue;
+
+                float partMass = Mathf.Max(0.01f, attachedPart.PartMass);
+                Vector3 localPosition = transform.InverseTransformPoint(
+                    attachedPart.transform.position);
+                totalMass += partMass;
+                weightedLocalCenter += localPosition * partMass;
+            }
+
+            body.mass = Mathf.Max(5f, totalMass);
+            body.centerOfMass = weightedLocalCenter / body.mass;
+            body.ResetInertiaTensor();
         }
 
         private static bool IsHorizontalLiftingSurface(CraftPart part)

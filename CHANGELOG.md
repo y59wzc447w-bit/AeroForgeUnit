@@ -1,5 +1,12 @@
 # AeroForge changelog
 
+## v0.6.23 — 2026-11-29
+
+- Collision damage now uses velocity and impulse perpendicular to the contact surface, so normal runway rolling and tyre friction no longer count as destructive impacts.
+- Soft-body deformation and module break-off receive only the impact-normal impulse; genuine hard landings and crashes still damage the aircraft.
+- Recalculate aircraft mass, centre of mass and inertia immediately when a module detaches.
+- Increased Trainer lift calibration from 0.15 to 0.25 so the stock aircraft can reach its weight-supporting lift closer to its observed 104 km/h takeoff run.
+
 ## v0.6.22 — 2026-11-29
 
 - Added aircraft Rigidbody finite-value checks and recovery to the last safe pose if a crash or force calculation produces NaN/Infinity coordinates or velocity.
