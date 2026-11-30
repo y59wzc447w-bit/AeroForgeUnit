@@ -51,6 +51,7 @@ namespace AeroForge
         private bool physicsEnabled;
         private const float LinkDistance = 2.15f;
         private bool draggingObject;
+        private int dragFingerId = -1;
         private Vector3 dragOffset;
         private string statusMessage = "Выбери форму слева, чтобы начать";
         private GUIStyle panelStyle;
@@ -90,11 +91,76 @@ namespace AeroForge
             HandleTransformShortcuts();
         }
 
-        private void HandleMouseSelectionAndDrag()
+                private void HandleMouseSelectionAndDrag()
         {
+            if (Application.isMobilePlatform)
+            {
+                if (Input.touchCount >= 2)
+                {
+                    draggingObject = false;
+                    dragFingerId = -1;
+                    return;
+                }
+
+                for (int i = 0; i < Input.touchCount; i++)
+                {
+                    Touch touch = Input.GetTouch(i);
+                    bool overPanel = IsScreenPointOverEditorUi(touch.position);
+                    if (touch.phase == TouchPhase.Began && !overPanel)
+                    {
+                        Ray touchRay = editorCamera.ScreenPointToRay(touch.position);
+                        RaycastHit touchHit;
+                        if (Physics.Raycast(touchRay, out touchHit, 1000f))
+                        {
+                            NetworkedProp net = touchHit.collider.GetComponentInParent<NetworkedProp>();
+                            GameObject hitObject = net != null ? net.gameObject : touchHit.collider.gameObject;
+                            if (objects.Contains(hitObject))
+                            {
+                                Select(hitObject);
+                                draggingObject = true;
+                                dragFingerId = touch.fingerId;
+                                Plane plane = new Plane(Vector3.up,
+                                    new Vector3(0f, selected.transform.position.y, 0f));
+                                float distance;
+                                if (plane.Raycast(touchRay, out distance))
+                                    dragOffset = selected.transform.position - touchRay.GetPoint(distance);
+                            }
+                            else
+                            {
+                                Select(null);
+                                draggingObject = false;
+                                dragFingerId = -1;
+                            }
+                        }
+                    }
+
+                    if (touch.fingerId == dragFingerId && selected != null)
+                    {
+                        if (touch.phase == TouchPhase.Ended || touch.phase == TouchPhase.Canceled)
+                        {
+                            draggingObject = false;
+                            dragFingerId = -1;
+                        }
+                        else if (touch.phase == TouchPhase.Moved && !overPanel)
+                        {
+                            Ray touchRay = editorCamera.ScreenPointToRay(touch.position);
+                            Plane plane = new Plane(Vector3.up,
+                                new Vector3(0f, selected.transform.position.y, 0f));
+                            float distance;
+                            if (plane.Raycast(touchRay, out distance))
+                            {
+                                Vector3 point = touchRay.GetPoint(distance) + dragOffset;
+                                selected.transform.position = new Vector3(
+                                    point.x, selected.transform.position.y, point.z);
+                            }
+                        }
+                    }
+                }
+                return;
+            }
+
             Vector3 mouse = Input.mousePosition;
             bool overPanel = IsPointerOverEditorUi();
-
             if (Input.GetMouseButtonDown(0) && !overPanel)
             {
                 Ray ray = editorCamera.ScreenPointToRay(mouse);
@@ -102,16 +168,15 @@ namespace AeroForge
                 if (Physics.Raycast(ray, out hit, 1000f))
                 {
                     NetworkedProp networkProp = hit.collider.GetComponentInParent<NetworkedProp>();
-                    GameObject hitObject = networkProp != null
-                        ? networkProp.gameObject : hit.collider.gameObject;
+                    GameObject hitObject = networkProp != null ? networkProp.gameObject : hit.collider.gameObject;
                     if (objects.Contains(hitObject))
                     {
                         Select(hitObject);
                         draggingObject = true;
-                        Plane dragPlane = new Plane(Vector3.up,
+                        Plane plane = new Plane(Vector3.up,
                             new Vector3(0f, selected.transform.position.y, 0f));
                         float distance;
-                        if (dragPlane.Raycast(ray, out distance))
+                        if (plane.Raycast(ray, out distance))
                             dragOffset = selected.transform.position - ray.GetPoint(distance);
                     }
                     else
@@ -130,24 +195,51 @@ namespace AeroForge
             if (Input.GetMouseButton(0) && draggingObject && selected != null && !overPanel)
             {
                 Ray ray = editorCamera.ScreenPointToRay(mouse);
-                Plane dragPlane = new Plane(Vector3.up,
+                Plane plane = new Plane(Vector3.up,
                     new Vector3(0f, selected.transform.position.y, 0f));
                 float distance;
-                if (dragPlane.Raycast(ray, out distance))
+                if (plane.Raycast(ray, out distance))
                 {
                     Vector3 point = ray.GetPoint(distance) + dragOffset;
-                    selected.transform.position = new Vector3(point.x,
-                        selected.transform.position.y, point.z);
+                    selected.transform.position = new Vector3(
+                        point.x, selected.transform.position.y, point.z);
                 }
             }
-
             if (Input.GetMouseButtonUp(0)) draggingObject = false;
         }
 
-        private void HandleCameraControls()
+                private void HandleCameraControls()
         {
-            if (editorCamera == null || IsPointerOverEditorUi()) return;
+            if (editorCamera == null) return;
 
+            if (Application.isMobilePlatform)
+            {
+                if (Input.touchCount >= 2)
+                {
+                    Touch first = Input.GetTouch(0);
+                    Touch second = Input.GetTouch(1);
+                    if (!IsScreenPointOverEditorUi(first.position) &&
+                        !IsScreenPointOverEditorUi(second.position))
+                    {
+                        float previousDistance = Vector2.Distance(
+                            first.position - first.deltaPosition,
+                            second.position - second.deltaPosition);
+                        float currentDistance = Vector2.Distance(first.position, second.position);
+                        orbitDistance = Mathf.Clamp(
+                            orbitDistance + (previousDistance - currentDistance) * 0.025f,
+                            5f, 65f);
+                        Vector2 delta = (first.deltaPosition + second.deltaPosition) * 0.5f;
+                        Vector3 pan = (-editorCamera.transform.right * delta.x -
+                                       editorCamera.transform.up * delta.y) *
+                                      (orbitDistance * 0.002f);
+                        orbitPivot += pan;
+                        UpdateEditorCamera();
+                    }
+                }
+                return;
+            }
+
+            if (IsPointerOverEditorUi()) return;
             if (Input.GetMouseButton(1))
             {
                 orbitYaw += Input.GetAxis("Mouse X") * 3.0f;
@@ -174,21 +266,20 @@ namespace AeroForge
             }
         }
 
-        private bool IsPointerOverEditorUi()
+                private bool IsPointerOverEditorUi()
         {
-            Vector3 mouse = Input.mousePosition;
-            float guiY = Screen.height - mouse.y;
+            return IsScreenPointOverEditorUi(Input.mousePosition);
+        }
 
-            if (mouse.x < PanelWidth + 18f || guiY < 48f)
+        private bool IsScreenPointOverEditorUi(Vector2 screenPosition)
+        {
+            float guiY = Screen.height - screenPosition.y;
+            if (screenPosition.x < PanelWidth + 18f || guiY < 48f) return true;
+            if (screenPosition.x >= Screen.width - 252f && guiY >= 8f && guiY <= 202f)
                 return true;
 
-            // The session / graphics panel in the top-right corner.
-            if (mouse.x >= Screen.width - 252f && guiY >= 8f && guiY <= 202f)
-                return true;
-
-            // ADMIN toggle and the expanded Admin Abuse panel share this anchor.
             float adminTop = Mathf.Min(204f, Mathf.Max(48f, Screen.height - 76f));
-            if (mouse.x >= Screen.width - 152f && guiY >= adminTop - 8f &&
+            if (screenPosition.x >= Screen.width - 152f && guiY >= adminTop - 8f &&
                 guiY <= adminTop + 46f)
                 return true;
 
@@ -196,22 +287,17 @@ namespace AeroForge
             if (bootstrap != null && bootstrap.IsAdminPanelOpen)
             {
                 float adminWidth = Mathf.Min(390f, Screen.width - 24f);
-                float adminHeight = Mathf.Max(160f,
-                    Mathf.Min(540f, Screen.height - adminTop - 18f));
+                float adminHeight = Mathf.Max(160f, Mathf.Min(540f, Screen.height - adminTop - 18f));
                 float adminX = Screen.width - adminWidth - 12f;
-                if (mouse.x >= adminX - 8f && guiY >= adminTop - 8f &&
+                if (screenPosition.x >= adminX - 8f && guiY >= adminTop - 8f &&
                     guiY <= adminTop + adminHeight + 8f)
                     return true;
             }
 
-            // The experimental-module quickbar sits in the lower-right corner.
             float quickbarWidth = Mathf.Min(330f, Mathf.Max(250f, Screen.width - 360f));
             float quickbarX = Mathf.Max(350f, Screen.width - quickbarWidth - 18f);
-            if (mouse.x >= quickbarX - 8f && guiY >= Screen.height - 302f &&
-                guiY <= Screen.height - 8f)
-                return true;
-
-            return false;
+            return screenPosition.x >= quickbarX - 8f &&
+                   guiY >= Screen.height - 302f && guiY <= Screen.height - 8f;
         }
 
         private void UpdateEditorCamera()

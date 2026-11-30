@@ -5,7 +5,7 @@ namespace AeroForge
     /// <summary>Procedural flight test maps with collision obstacles and timed checkpoints.</summary>
     public static class TestRangeMapBuilder
     {
-        public const int MapCount = 5;
+        public const int MapCount = 6;
 
         // Expand every generated test range horizontally while keeping the runway
         // height and the aircraft's origin spawn point unchanged.
@@ -20,7 +20,8 @@ namespace AeroForge
                 case 1: return "ПУСТЫНЯ";
                 case 2: return "КАНЬОН";
                 case 3: return "ГОРОД";
-                default: return "ЗАКРЫТАЯ ТРАССА";
+                case 4: return "ЗАКРЫТАЯ ТРАССА";
+                default: return "ЗИМНЯЯ АВИАБАЗА";
             }
         }
 
@@ -32,7 +33,8 @@ namespace AeroForge
                 case 1: return "Обширный песчаный полигон с трамплинами, башнями и дальними скоростными воротами";
                 case 2: return "Протяжённый каньон с высокими каменными стенами и воздушными проходами";
                 case 3: return "Большой городской район с протяжёнными улицами, кварталами и препятствиями";
-                default: return "Длинная загородная трасса: фонари, заборы, дома и большая зона дорожных работ";
+                case 4: return "Длинная загородная трасса: фонари, заборы, дома и большая зона дорожных работ";
+                default: return "Заснеженный аэродром, ледяная полоса, ёлки с гирляндами и праздничные контрольные ворота";
             }
         }
 
@@ -50,7 +52,8 @@ namespace AeroForge
                 case 1: return -0.39f; // Desert test strip
                 case 2: return -0.41f; // Canyon floor
                 case 3: return -0.43f; // City boulevard
-                default: return -0.50f; // Closed road
+                case 4: return -0.50f; // Closed road
+                default: return -0.39f; // Winter runway
             }
         }
 
@@ -71,7 +74,8 @@ namespace AeroForge
                 case 1: BuildDesert(); break;
                 case 2: BuildCanyon(); break;
                 case 3: BuildCity(); break;
-                default: BuildClosedRoad(); break;
+                case 4: BuildClosedRoad(); break;
+                default: BuildWinterAirport(); break;
             }
 
             // Scale X/Z only: keep gravity, obstacle heights and runway elevation
@@ -84,6 +88,166 @@ namespace AeroForge
         {
             if (mapObject != null && currentMapRoot != null)
                 mapObject.transform.SetParent(currentMapRoot, true);
+        }
+
+        private static void BuildWinterAirport()
+        {
+            RenderSettings.ambientLight = new Color(0.58f, 0.66f, 0.78f);
+            RenderSettings.fog = true;
+            RenderSettings.fogColor = new Color(0.70f, 0.80f, 0.91f);
+            RenderSettings.fogMode = FogMode.ExponentialSquared;
+            RenderSettings.fogDensity = 0.00022f;
+
+            Material snow = AeroForgeMaterials.Create(new Color(0.86f, 0.92f, 0.98f), 0.03f, 0.82f);
+            Material packedSnow = AeroForgeMaterials.Create(new Color(0.63f, 0.73f, 0.84f), 0.08f, 0.62f);
+            Material iceRunway = AeroForgeMaterials.Create(new Color(0.24f, 0.34f, 0.45f), 0.28f, 0.78f);
+            Material concrete = AeroForgeMaterials.Create(new Color(0.48f, 0.57f, 0.66f), 0.10f, 0.52f);
+            Material hangar = AeroForgeMaterials.Create(new Color(0.30f, 0.43f, 0.57f), 0.28f, 0.58f);
+            Material roof = AeroForgeMaterials.Create(new Color(0.16f, 0.23f, 0.34f), 0.38f, 0.66f);
+            Material pine = AeroForgeMaterials.Create(new Color(0.035f, 0.19f, 0.12f), 0.02f, 0.34f);
+            Material bark = AeroForgeMaterials.Create(new Color(0.22f, 0.13f, 0.09f), 0f, 0.22f);
+            Material red = AeroForgeMaterials.Create(new Color(0.82f, 0.045f, 0.08f), 0.08f, 0.48f);
+            Material gold = AeroForgeMaterials.CreateEmissive(new Color(1f, 0.64f, 0.10f), 2.2f);
+            Material green = AeroForgeMaterials.CreateEmissive(new Color(0.12f, 1f, 0.40f), 2.1f);
+            Material blue = AeroForgeMaterials.CreateEmissive(new Color(0.12f, 0.60f, 1f), 2.3f);
+            Material redLight = AeroForgeMaterials.CreateEmissive(new Color(1f, 0.10f, 0.13f), 2.0f);
+            Material whiteLight = AeroForgeMaterials.CreateEmissive(new Color(0.88f, 0.95f, 1f), 2.0f);
+
+            CreateGround(snow, 500f);
+            CreateBlock("Frozen Main Runway", new Vector3(0f, -0.43f, 160f),
+                new Vector3(14f, 0.08f, 400f), iceRunway);
+            CreateBlock("Snow Shoulder West", new Vector3(-9.5f, -0.48f, 160f),
+                new Vector3(5f, 0.14f, 400f), packedSnow);
+            CreateBlock("Snow Shoulder East", new Vector3(9.5f, -0.48f, 160f),
+                new Vector3(5f, 0.14f, 400f), packedSnow);
+            CreateBlock("Winter Taxiway", new Vector3(18f, -0.45f, 12f),
+                new Vector3(23f, 0.08f, 42f), concrete);
+
+            for (int i = 0; i < 40; i++)
+            {
+                float z = -32f + i * 10f;
+                CreateBlock("Icy Runway Centre Mark", new Vector3(0f, -0.375f, z),
+                    new Vector3(0.24f, 0.02f, 4f), snow);
+                CreateLight(new Vector3(-7.3f, -0.25f, z), i % 2 == 0 ? blue : whiteLight);
+                CreateLight(new Vector3(7.3f, -0.25f, z), i % 2 == 0 ? whiteLight : blue);
+                if (i % 4 == 0)
+                {
+                    CreateLight(new Vector3(-10.8f, -0.25f, z), redLight);
+                    CreateLight(new Vector3(10.8f, -0.25f, z), green);
+                }
+            }
+
+            CreateBlock("Winter Hangar West", new Vector3(-25f, 4f, 15f),
+                new Vector3(17f, 8f, 21f), hangar);
+            CreateBlock("Winter Hangar West Snow Roof", new Vector3(-25f, 8.18f, 15f),
+                new Vector3(18f, 0.35f, 22f), snow);
+            CreateBlock("Winter Hangar East", new Vector3(27f, 3.5f, 21f),
+                new Vector3(19f, 7f, 18f), roof);
+            CreateBlock("Winter Hangar East Snow Roof", new Vector3(27f, 7.18f, 21f),
+                new Vector3(20f, 0.32f, 19f), snow);
+            CreateBlock("Holiday Apron", new Vector3(0f, -0.50f, 15f),
+                new Vector3(58f, 0.08f, 30f), packedSnow);
+
+            for (int i = 0; i < 3; i++)
+            {
+                float z = -12f + i * 34f;
+                CreateWinterTree(new Vector3(-44f - (i % 2) * 9f, -0.58f, z),
+                    bark, pine, snow, red, gold, green, blue);
+                CreateWinterTree(new Vector3(44f + (i % 3) * 7f, -0.58f, z + 12f),
+                    bark, pine, snow, red, gold, green, blue);
+            }
+            CreateWinterTree(new Vector3(-29f, -0.56f, -8f),
+                bark, pine, snow, red, gold, green, blue);
+            CreateWinterTree(new Vector3(31f, -0.56f, -4f),
+                bark, pine, snow, red, gold, green, blue);
+
+            CreateBlock("Holiday Gift Red", new Vector3(-17f, 0.30f, -3f),
+                new Vector3(1.0f, 0.62f, 0.85f), red);
+            CreateBlock("Holiday Gift Gold", new Vector3(-15.7f, 0.22f, -2.7f),
+                new Vector3(0.72f, 0.45f, 0.68f), gold);
+            for (int i = 0; i < 16; i++)
+            {
+                float x = -34f + i * 4.2f;
+                Material bulb = i % 3 == 0 ? redLight : (i % 3 == 1 ? green : blue);
+                GameObject lamp = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+                lamp.name = "Holiday String Light";
+                lamp.transform.position = new Vector3(x, 6.4f, 4.5f);
+                lamp.transform.localScale = Vector3.one * 0.28f;
+                Renderer lampRenderer = lamp.GetComponent<Renderer>();
+                if (lampRenderer != null) lampRenderer.sharedMaterial = bulb;
+                Collider lampCollider = lamp.GetComponent<Collider>();
+                if (lampCollider != null) Object.Destroy(lampCollider);
+                RegisterMapObject(lamp);
+            }
+
+            CreateGate(new Vector3(0f, 0f, 5f), 1, 15f, 8f, blue);
+            CreateGate(new Vector3(0f, 0f, 52f), 2, 15f, 8f, green);
+            CreateGate(new Vector3(0f, 0f, 108f), 3, 17f, 9f, redLight);
+            CreateGate(new Vector3(0f, 0f, 178f), 4, 17f, 9f, blue);
+            CreateGate(new Vector3(0f, 0f, 258f), 5, 19f, 10f, gold);
+        }
+
+        private static void CreateWinterTree(Vector3 basePosition, Material bark,
+            Material pine, Material snow, Material red, Material gold,
+            Material greenLight, Material blueLight)
+        {
+            GameObject trunk = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+            trunk.name = "Winter Pine Trunk";
+            trunk.transform.position = basePosition + Vector3.up * 1.15f;
+            trunk.transform.localScale = new Vector3(0.34f, 1.15f, 0.34f);
+            trunk.GetComponent<Renderer>().sharedMaterial = bark;
+            RegisterMapObject(trunk);
+
+            float[] radii = { 1.35f, 1.02f, 0.69f };
+            float[] heights = { 1.25f, 1.15f, 1.0f };
+            float[] centres = { 1.20f, 2.15f, 3.02f };
+            for (int tier = 0; tier < radii.Length; tier++)
+            {
+                GameObject foliage = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+                foliage.name = "Snowy Pine Tier";
+                foliage.transform.position = basePosition + Vector3.up * centres[tier];
+                foliage.transform.localScale = new Vector3(radii[tier], heights[tier] * 0.5f, radii[tier]);
+                foliage.GetComponent<Renderer>().sharedMaterial = pine;
+                Collider foliageCollider = foliage.GetComponent<Collider>();
+                if (foliageCollider != null) Object.Destroy(foliageCollider);
+                RegisterMapObject(foliage);
+
+                GameObject snowCap = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+                snowCap.name = "Pine Snow Cap";
+                snowCap.transform.position = basePosition +
+                    Vector3.up * (centres[tier] + heights[tier] * 0.38f);
+                snowCap.transform.localScale = new Vector3(radii[tier] * 1.15f, 0.17f, radii[tier] * 1.15f);
+                snowCap.GetComponent<Renderer>().sharedMaterial = snow;
+                Collider snowCollider = snowCap.GetComponent<Collider>();
+                if (snowCollider != null) Object.Destroy(snowCollider);
+                RegisterMapObject(snowCap);
+            }
+
+            Material[] bulbs = { red, gold, greenLight, blueLight };
+            for (int i = 0; i < 8; i++)
+            {
+                float angle = i * Mathf.PI * 0.75f;
+                float y = 0.95f + (i % 4) * 0.62f;
+                float radius = 0.72f + (i % 3) * 0.20f;
+                GameObject bulb = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+                bulb.name = "Pine Ornament";
+                bulb.transform.position = basePosition +
+                    new Vector3(Mathf.Cos(angle) * radius, y, Mathf.Sin(angle) * radius);
+                bulb.transform.localScale = Vector3.one * 0.17f;
+                bulb.GetComponent<Renderer>().sharedMaterial = bulbs[i % bulbs.Length];
+                Collider bulbCollider = bulb.GetComponent<Collider>();
+                if (bulbCollider != null) Object.Destroy(bulbCollider);
+                RegisterMapObject(bulb);
+            }
+
+            GameObject star = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+            star.name = "Pine Topper Star";
+            star.transform.position = basePosition + Vector3.up * 4.05f;
+            star.transform.localScale = Vector3.one * 0.38f;
+            star.GetComponent<Renderer>().sharedMaterial = gold;
+            Collider starCollider = star.GetComponent<Collider>();
+            if (starCollider != null) Object.Destroy(starCollider);
+            RegisterMapObject(star);
         }
 
         private static void BuildClosedRoad()

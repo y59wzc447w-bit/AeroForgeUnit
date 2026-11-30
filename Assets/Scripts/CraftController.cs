@@ -50,6 +50,11 @@ namespace AeroForge
         private float pitchInput;
         private float rollInput;
         private float yawInput;
+        private const float MobileStickRadius = 76f;
+        private int mobileLeftFingerId = -1;
+        private int mobileRightFingerId = -1;
+        private Vector2 mobileLeftStick;
+        private Vector2 mobileRightStick;
 
 
         public bool FlightEnabled => flightEnabled;
@@ -172,33 +177,110 @@ namespace AeroForge
                 part.ResetAttachedPosition();
         }
 
-        private void Update()
+                private void Update()
         {
-            if (!flightEnabled) return;
-
-            // W raises the nose (negative local X rotation in Unity's +Z-forward convention).
-            pitchInput = 0f;
-            if (Input.GetKey(KeyCode.W)) pitchInput -= 1f;
-            if (Input.GetKey(KeyCode.S)) pitchInput += 1f;
-            rollInput = 0f;
-            if (Input.GetKey(KeyCode.D)) rollInput += 1f;
-            if (Input.GetKey(KeyCode.A)) rollInput -= 1f;
-            yawInput = 0f;
-            if (Input.GetKey(KeyCode.Q)) yawInput -= 1f;
-            if (Input.GetKey(KeyCode.E)) yawInput += 1f;
-            // Shift and Ctrl smoothly adjust the engine / rotor throttle instead of
-            // forcing short-lived fixed power presets.
-            bool increaseThrottle = Input.GetKey(KeyCode.LeftShift);
-            bool decreaseThrottle = Input.GetKey(KeyCode.LeftControl);
-            if (increaseThrottle != decreaseThrottle)
+            if (!flightEnabled)
             {
-                float direction = increaseThrottle ? 1f : -1f;
-                throttle = Mathf.Clamp01(throttle + direction * throttleChangeRate * Time.deltaTime);
+                mobileLeftFingerId = -1;
+                mobileRightFingerId = -1;
+                mobileLeftStick = Vector2.zero;
+                mobileRightStick = Vector2.zero;
+                return;
             }
+
+            if (Application.isMobilePlatform)
+                ReadMobileFlightControls();
+            else
+            {
+                mobileLeftStick = Vector2.zero;
+                mobileRightStick = Vector2.zero;
+            }
+
+            if (Application.isMobilePlatform)
+            {
+                pitchInput = -mobileLeftStick.y;
+                rollInput = mobileLeftStick.x;
+                yawInput = mobileRightStick.x;
+            }
+            else
+            {
+                pitchInput = 0f;
+                if (Input.GetKey(KeyCode.W)) pitchInput -= 1f;
+                if (Input.GetKey(KeyCode.S)) pitchInput += 1f;
+                rollInput = 0f;
+                if (Input.GetKey(KeyCode.D)) rollInput += 1f;
+                if (Input.GetKey(KeyCode.A)) rollInput -= 1f;
+                yawInput = 0f;
+                if (Input.GetKey(KeyCode.Q)) yawInput -= 1f;
+                if (Input.GetKey(KeyCode.E)) yawInput += 1f;
+            }
+
+            float throttleDirection = Application.isMobilePlatform
+                ? mobileRightStick.y
+                : ((Input.GetKey(KeyCode.LeftShift) ? 1f : 0f) -
+                   (Input.GetKey(KeyCode.LeftControl) ? 1f : 0f));
+            if (Mathf.Abs(throttleDirection) > 0.05f)
+                throttle = Mathf.Clamp01(throttle +
+                    throttleDirection * throttleChangeRate * Time.deltaTime);
 
             AircraftLandingGear landingGear = GetComponent<AircraftLandingGear>();
             if (landingGear != null)
-                landingGear.SetControls(yawInput, Input.GetKey(KeyCode.Space));
+                landingGear.SetControls(yawInput,
+                    !Application.isMobilePlatform && Input.GetKey(KeyCode.Space));
+        }
+
+        private void ReadMobileFlightControls()
+        {
+            Vector2 leftCentre = new Vector2(Screen.width * 0.16f, Screen.height * 0.20f);
+            Vector2 rightCentre = new Vector2(Screen.width * 0.84f, Screen.height * 0.20f);
+
+            for (int i = 0; i < Input.touchCount; i++)
+            {
+                Touch touch = Input.GetTouch(i);
+                if (touch.phase == TouchPhase.Began)
+                {
+                    if (mobileLeftFingerId < 0 && touch.position.x < Screen.width * 0.5f &&
+                        touch.position.y < Screen.height * 0.58f &&
+                        Vector2.Distance(touch.position, leftCentre) < MobileStickRadius * 1.8f)
+                        mobileLeftFingerId = touch.fingerId;
+                    else if (mobileRightFingerId < 0 && touch.position.x >= Screen.width * 0.5f &&
+                             touch.position.y < Screen.height * 0.58f &&
+                             Vector2.Distance(touch.position, rightCentre) < MobileStickRadius * 1.8f)
+                        mobileRightFingerId = touch.fingerId;
+                }
+
+                if (touch.fingerId == mobileLeftFingerId)
+                {
+                    if (touch.phase == TouchPhase.Ended || touch.phase == TouchPhase.Canceled)
+                    {
+                        mobileLeftFingerId = -1;
+                        mobileLeftStick = Vector2.zero;
+                    }
+                    else
+                    {
+                        mobileLeftStick = Vector2.ClampMagnitude(
+                            (touch.position - leftCentre) / MobileStickRadius, 1f);
+                        if (mobileLeftStick.sqrMagnitude < 0.025f)
+                            mobileLeftStick = Vector2.zero;
+                    }
+                }
+
+                if (touch.fingerId == mobileRightFingerId)
+                {
+                    if (touch.phase == TouchPhase.Ended || touch.phase == TouchPhase.Canceled)
+                    {
+                        mobileRightFingerId = -1;
+                        mobileRightStick = Vector2.zero;
+                    }
+                    else
+                    {
+                        mobileRightStick = Vector2.ClampMagnitude(
+                            (touch.position - rightCentre) / MobileStickRadius, 1f);
+                        if (mobileRightStick.sqrMagnitude < 0.025f)
+                            mobileRightStick = Vector2.zero;
+                    }
+                }
+            }
         }
 
         private void OnCollisionEnter(Collision collision)

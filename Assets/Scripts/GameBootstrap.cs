@@ -23,6 +23,8 @@ namespace AeroForge
         private Vector2 constructorScroll;
         private Vector2 inspectorScroll;
         private Vector2 mapSelectionScroll;
+        private Vector2 mainMenuScroll;
+        private ParticleSystem winterSnowfall;
         private bool workshopCameraInitialized;
         private float workshopOrbitYaw = -28f;
         private float workshopOrbitPitch = 20f;
@@ -69,6 +71,14 @@ namespace AeroForge
 
         private void Start()
         {
+            if (Application.isMobilePlatform)
+            {
+                Screen.orientation = ScreenOrientation.LandscapeLeft;
+                Screen.sleepTimeout = SleepTimeout.NeverSleep;
+                QualitySettings.vSyncCount = 0;
+                Application.targetFrameRate = 60;
+            }
+
             autoUpdater = gameObject.AddComponent<AeroForgeAutoUpdater>();
             if (AdminItemInventory.Instance == null)
                 gameObject.AddComponent<AdminItemInventory>();
@@ -92,6 +102,9 @@ namespace AeroForge
                 if (session != null && session.ServicesReady && !session.IsBusy)
                     session.RefreshPublicLobbiesAsync();
             }
+
+            if (winterSnowfall != null && builder != null && builder.CraftRoot != null)
+                winterSnowfall.transform.position = builder.CraftRoot.position + Vector3.up * 15f;
 
             if (gameStarted && builder != null && builder.Controller != null)
             {
@@ -245,7 +258,7 @@ namespace AeroForge
             return AeroForgeMaterials.Create(color);
         }
 
-        private void BeginGame()
+                private void BeginGame()
         {
             if (gameStarted) return;
             CaptureMenuRootObjects();
@@ -266,8 +279,55 @@ namespace AeroForge
             builder = builderObject.AddComponent<VehicleBuilder>();
             builder.Initialize(TestRangeMapBuilder.GetLandingSurfaceHeight(selectedTestMap));
             SetupGameCamera();
+
+            if (selectedTestMap == 5)
+                CreateWinterSnowfall();
         }
 
+
+        private void CreateWinterSnowfall()
+        {
+            GameObject snowObject = new GameObject("AeroForge Winter Snowfall");
+            winterSnowfall = snowObject.AddComponent<ParticleSystem>();
+
+            ParticleSystem.MainModule main = winterSnowfall.main;
+            main.loop = true;
+            main.duration = 7f;
+            main.startLifetime = Application.isMobilePlatform ? 4.5f : 6f;
+            main.startSpeed = 0.18f;
+            main.startSize = new ParticleSystem.MinMaxCurve(0.035f, 0.075f);
+            main.startColor = new Color(0.9f, 0.96f, 1f, 0.92f);
+            main.maxParticles = Application.isMobilePlatform ? 180 : 520;
+            main.simulationSpace = ParticleSystemSimulationSpace.World;
+
+            ParticleSystem.EmissionModule emission = winterSnowfall.emission;
+            emission.rateOverTime = Application.isMobilePlatform ? 28f : 82f;
+
+            ParticleSystem.ShapeModule shape = winterSnowfall.shape;
+            shape.shapeType = ParticleSystemShapeType.Box;
+            shape.scale = new Vector3(90f, 26f, 90f);
+
+            ParticleSystem.VelocityOverLifetimeModule wind = winterSnowfall.velocityOverLifetime;
+            wind.enabled = true;
+            wind.space = ParticleSystemSimulationSpace.World;
+            wind.x = new ParticleSystem.MinMaxCurve(0.16f);
+            wind.y = new ParticleSystem.MinMaxCurve(-1.25f);
+            wind.z = new ParticleSystem.MinMaxCurve(0.05f);
+
+            Shader shader = Shader.Find("Particles/Standard Unlit");
+            if (shader == null) shader = Shader.Find("Sprites/Default");
+            ParticleSystemRenderer particleRenderer =
+                snowObject.GetComponent<ParticleSystemRenderer>();
+            particleRenderer.renderMode = ParticleSystemRenderMode.Billboard;
+            if (shader != null)
+            {
+                Material snowMaterial = new Material(shader);
+                snowMaterial.color = Color.white;
+                particleRenderer.material = snowMaterial;
+            }
+
+            winterSnowfall.Play();
+        }
 
         private void BeginCreativeEditor()
         {
@@ -374,6 +434,7 @@ namespace AeroForge
             }
 
             builder = null;
+            winterSnowfall = null;
             menuPreview = null;
             gameStarted = false;
             showMultiplayerMenu = false;
@@ -926,37 +987,51 @@ namespace AeroForge
             GUILayout.EndArea();
         }
 
-        private void DrawMainMenu()
+                private void DrawMainMenu()
         {
             EnsureStyles();
             GUI.DrawTexture(new Rect(0f, 0f, Screen.width, Screen.height), overlayTexture);
 
-            float panelWidth = Mathf.Min(540f, Screen.width - 32f);
-            float panelHeight = Mathf.Min(620f, Screen.height - 32f);
+            float panelWidth = Mathf.Min(560f, Screen.width - 32f);
+            float panelHeight = Mathf.Min(700f, Screen.height - 24f);
             Rect panel = new Rect((Screen.width - panelWidth) * 0.5f,
                 (Screen.height - panelHeight) * 0.5f, panelWidth, panelHeight);
             GUI.Box(panel, GUIContent.none, menuPanelStyle);
 
-            float inset = Mathf.Min(44f, panelWidth * 0.09f);
-            GUILayout.BeginArea(new Rect(panel.x + inset, panel.y + 24f,
-                panel.width - inset * 2f, panel.height - 48f));
-            GUILayout.Space(22f);
+            float inset = Mathf.Min(38f, panelWidth * 0.08f);
+            Rect content = new Rect(panel.x + inset, panel.y + 16f,
+                panel.width - inset * 2f, panel.height - 32f);
+            GUILayout.BeginArea(content);
+            mainMenuScroll = GUILayout.BeginScrollView(mainMenuScroll,
+                GUILayout.Width(content.width), GUILayout.Height(content.height));
+
+            GUILayout.Space(10f);
+            GUILayout.Label("❄  WINTER FLIGHT FEST 2026  ❄", menuSubtitleStyle,
+                GUILayout.Height(28f));
             GUILayout.Label("AEROFORGE", menuTitleStyle, GUILayout.Height(58f));
             GUILayout.Space(3f);
             GUILayout.Label("FLIGHT ENGINEERING SANDBOX", menuSubtitleStyle, GUILayout.Height(25f));
-            GUILayout.Space(24f);
-            GUILayout.Label("Собирай самолёты и дроны или создавай собственные 3D-миры.",
-                menuBodyStyle, GUILayout.Height(58f));
-            GUILayout.Space(18f);
+            GUILayout.Space(14f);
+            GUILayout.Label("Собирай самолёты и дроны, испытывай физику и летай на зимнем аэродроме.",
+                menuBodyStyle, GUILayout.MinHeight(48f));
+            GUILayout.Space(14f);
 
             if (GUILayout.Button("КОНСТРУКТОР И КАРТЫ ИСПЫТАНИЙ", menuButtonStyle))
                 showMapSelection = true;
 
-            GUILayout.Space(10f);
+            GUILayout.Space(8f);
+            if (GUILayout.Button("❄  ЗИМНЯЯ АВИАБАЗА  •  WINTER EVENT", menuExitButtonStyle,
+                GUILayout.Height(44f)))
+            {
+                selectedTestMap = 5;
+                showMapSelection = true;
+            }
+
+            GUILayout.Space(8f);
             if (GUILayout.Button("СВОБОДНЫЙ РЕДАКТОР", menuButtonStyle))
                 BeginCreativeEditor();
 
-            GUILayout.Space(10f);
+            GUILayout.Space(8f);
             if (GUILayout.Button("СЕТЕВАЯ ИГРА", menuButtonStyle))
                 OpenMultiplayerMenu();
 
@@ -970,9 +1045,10 @@ namespace AeroForge
             if (GUILayout.Button("ВЫХОД", menuExitButtonStyle))
                 Application.Quit();
 
-            GUILayout.FlexibleSpace();
-            GUILayout.Label("AEROFORGE  •  v" + Application.version + "  •  FLIGHT ENGINEERING", menuFooterStyle,
-                GUILayout.Height(20f));
+            GUILayout.Space(10f);
+            GUILayout.Label("AEROFORGE  •  v" + Application.version + "  •  WINTER EDITION",
+                menuFooterStyle, GUILayout.Height(20f));
+            GUILayout.EndScrollView();
             GUILayout.EndArea();
         }
 
@@ -1161,16 +1237,21 @@ namespace AeroForge
             return Mathf.Clamp(Screen.width * 0.21f, 254f, 350f);
         }
 
-        private bool IsPointerOverWorkshopUi()
+                private bool IsPointerOverWorkshopUi()
         {
-            float guiY = Screen.height - Input.mousePosition.y;
+            return IsScreenPointOverWorkshopUi(Input.mousePosition);
+        }
+
+        private bool IsScreenPointOverWorkshopUi(Vector2 screenPosition)
+        {
+            float guiY = Screen.height - screenPosition.y;
             float leftEdge = 16f + WorkshopLeftWidth() + 10f;
             float rightEdge = Screen.width - 16f - WorkshopRightWidth() - 10f;
             return guiY < 72f || guiY > Screen.height - 52f ||
-                   Input.mousePosition.x < leftEdge || Input.mousePosition.x > rightEdge;
+                   screenPosition.x < leftEdge || screenPosition.x > rightEdge;
         }
 
-        private void HandleWorkshopCameraControls()
+                private void HandleWorkshopCameraControls()
         {
             if (mainCamera == null || builder == null || builder.CraftRoot == null)
                 return;
@@ -1187,28 +1268,66 @@ namespace AeroForge
                 workshopCameraInitialized = true;
             }
 
-            bool overUi = IsPointerOverWorkshopUi();
-            if (!overUi && Input.GetMouseButton(1))
+            if (Application.isMobilePlatform && Input.touchCount > 0)
             {
-                workshopOrbitYaw += Input.GetAxis("Mouse X") * 3f;
-                workshopOrbitPitch -= Input.GetAxis("Mouse Y") * 2.2f;
-                workshopOrbitPitch = Mathf.Clamp(workshopOrbitPitch, 7f, 78f);
+                if (Input.touchCount >= 2)
+                {
+                    Touch first = Input.GetTouch(0);
+                    Touch second = Input.GetTouch(1);
+                    if (!IsScreenPointOverWorkshopUi(first.position) &&
+                        !IsScreenPointOverWorkshopUi(second.position))
+                    {
+                        float previousDistance = Vector2.Distance(
+                            first.position - first.deltaPosition,
+                            second.position - second.deltaPosition);
+                        float currentDistance = Vector2.Distance(first.position, second.position);
+                        workshopOrbitDistance = Mathf.Clamp(
+                            workshopOrbitDistance + (previousDistance - currentDistance) * 0.018f,
+                            5f, 32f);
+                        Vector2 delta = (first.deltaPosition + second.deltaPosition) * 0.5f;
+                        Vector3 pan = (-mainCamera.transform.right * delta.x +
+                                       mainCamera.transform.up * delta.y) *
+                                      (workshopOrbitDistance * 0.0015f);
+                        workshopCameraPan += pan;
+                    }
+                }
+                else
+                {
+                    Touch touch = Input.GetTouch(0);
+                    if (touch.phase == TouchPhase.Moved &&
+                        !IsScreenPointOverWorkshopUi(touch.position))
+                    {
+                        workshopOrbitYaw += touch.deltaPosition.x * 0.28f;
+                        workshopOrbitPitch -= touch.deltaPosition.y * 0.22f;
+                        workshopOrbitPitch = Mathf.Clamp(workshopOrbitPitch, 7f, 78f);
+                    }
+                }
             }
-
-            if (!overUi)
+            else
             {
-                float scroll = Input.mouseScrollDelta.y;
-                if (Mathf.Abs(scroll) > 0.01f)
-                    workshopOrbitDistance = Mathf.Clamp(
-                        workshopOrbitDistance - scroll * 1.1f, 5f, 32f);
-            }
+                bool overUi = IsPointerOverWorkshopUi();
+                if (!overUi && Input.GetMouseButton(1))
+                {
+                    workshopOrbitYaw += Input.GetAxis("Mouse X") * 3f;
+                    workshopOrbitPitch -= Input.GetAxis("Mouse Y") * 2.2f;
+                    workshopOrbitPitch = Mathf.Clamp(workshopOrbitPitch, 7f, 78f);
+                }
 
-            if (!overUi && Input.GetMouseButton(2))
-            {
-                Vector3 pan = (-mainCamera.transform.right * Input.GetAxis("Mouse X") -
-                               mainCamera.transform.up * Input.GetAxis("Mouse Y")) *
-                              (workshopOrbitDistance * 0.012f);
-                workshopCameraPan += pan;
+                if (!overUi)
+                {
+                    float scroll = Input.mouseScrollDelta.y;
+                    if (Mathf.Abs(scroll) > 0.01f)
+                        workshopOrbitDistance = Mathf.Clamp(
+                            workshopOrbitDistance - scroll * 1.1f, 5f, 32f);
+                }
+
+                if (!overUi && Input.GetMouseButton(2))
+                {
+                    Vector3 pan = (-mainCamera.transform.right * Input.GetAxis("Mouse X") -
+                                   mainCamera.transform.up * Input.GetAxis("Mouse Y")) *
+                                  (workshopOrbitDistance * 0.012f);
+                    workshopCameraPan += pan;
+                }
             }
 
             Vector3 focus = builder.CraftRoot.position +
@@ -1219,19 +1338,39 @@ namespace AeroForge
             mainCamera.transform.rotation = rotation;
         }
 
-        private void HandleWorkshopPartSelection()
+                private void HandleWorkshopPartSelection()
         {
-            if (mainCamera == null || builder == null ||
-                !Input.GetMouseButtonDown(0) || IsPointerOverWorkshopUi())
+            if (mainCamera == null || builder == null)
                 return;
 
-            Ray ray = mainCamera.ScreenPointToRay(Input.mousePosition);
-            RaycastHit hit;
-            CraftPart part = null;
-            if (Physics.Raycast(ray, out hit, 1000f))
-                part = hit.collider.GetComponentInParent<CraftPart>();
+            if (Application.isMobilePlatform)
+            {
+                if (Input.touchCount > 1) return;
+                for (int i = 0; i < Input.touchCount; i++)
+                {
+                    Touch touch = Input.GetTouch(i);
+                    if (touch.phase != TouchPhase.Began ||
+                        IsScreenPointOverWorkshopUi(touch.position))
+                        continue;
+                    Ray ray = mainCamera.ScreenPointToRay(touch.position);
+                    RaycastHit hit;
+                    CraftPart part = null;
+                    if (Physics.Raycast(ray, out hit, 1000f))
+                        part = hit.collider.GetComponentInParent<CraftPart>();
+                    builder.SelectPart(part);
+                    return;
+                }
+                return;
+            }
 
-            builder.SelectPart(part);
+            if (!Input.GetMouseButtonDown(0) || IsPointerOverWorkshopUi())
+                return;
+            Ray mouseRay = mainCamera.ScreenPointToRay(Input.mousePosition);
+            RaycastHit mouseHit;
+            CraftPart mousePart = null;
+            if (Physics.Raycast(mouseRay, out mouseHit, 1000f))
+                mousePart = mouseHit.collider.GetComponentInParent<CraftPart>();
+            builder.SelectPart(mousePart);
         }
 
         private void DrawWorkshopEditor()
@@ -1449,20 +1588,63 @@ namespace AeroForge
                 "WORKSHOP  /  DESIGN MODE", menuSubtitleStyle);
         }
 
-        private void DrawFlightHud(CraftController craft)
+        private void DrawMobileFlightControls()
         {
-            float hudHeight = Mathf.Min(Screen.height - 36f, 370f);
-            GUI.Box(new Rect(18f, 18f, 326f, hudHeight), GUIContent.none, menuPanelStyle);
-            GUILayout.BeginArea(new Rect(34f, 28f, 294f, hudHeight - 22f));
-            GUILayout.Label("AEROFORGE  /  FLIGHT DECK", menuSubtitleStyle);
-            GUILayout.Label("ПОЛЁТНЫЕ ИСПЫТАНИЯ", titleStyle, GUILayout.Height(36f));
-            GUILayout.Label("СКОРОСТЬ", menuSubtitleStyle);
-            GUILayout.Label(craft.SpeedKmh.ToString("0") + "  км/ч",
-                titleStyle, GUILayout.Height(42f));
-            GUILayout.Label("ГАЗ: " + craft.ThrottlePercent + "%  •  Shift / Ctrl",
+            if (!Application.isMobilePlatform) return;
+
+            const float size = 154f;
+            float centreY = Screen.height * 0.20f;
+            float leftCentreX = Screen.width * 0.16f;
+            float rightCentreX = Screen.width * 0.84f;
+            float guiTop = Screen.height - centreY - size * 0.5f;
+
+            GUI.Box(new Rect(leftCentreX - size * 0.5f, guiTop, size, size),
+                "ЛЕВЫЙ СТИК", menuPanelStyle);
+            GUI.Label(new Rect(leftCentreX - 68f, guiTop + 54f, 136f, 48f),
+                "КРЕН  /  ТАНГАЖ", menuSubtitleStyle);
+            GUI.Box(new Rect(rightCentreX - size * 0.5f, guiTop, size, size),
+                "ПРАВЫЙ СТИК", menuPanelStyle);
+            GUI.Label(new Rect(rightCentreX - 68f, guiTop + 54f, 136f, 48f),
+                "РЫСКАНИЕ  /  ТЯГА", menuSubtitleStyle);
+            GUI.Label(new Rect(Screen.width * 0.36f, Screen.height - 46f,
+                Screen.width * 0.28f, 24f), "ДВА ПАЛЬЦА  •  УПРАВЛЯЙ ПОЛЁТОМ",
                 menuSubtitleStyle);
-            GUILayout.Label("ПОДЪЁМ: " + craft.CurrentLiftForce.ToString("0") +
-                " Н  •  ВЕС: " + craft.CurrentWeightNewtons.ToString("0") + " Н", hintStyle);
+        }
+
+                private void DrawFlightHud(CraftController craft)
+        {
+            bool mobile = Application.isMobilePlatform;
+            float hudWidth = mobile ? 270f : 326f;
+            float hudHeight = mobile ? 196f : Mathf.Min(Screen.height - 36f, 370f);
+            GUI.Box(new Rect(18f, 18f, hudWidth, hudHeight), GUIContent.none, menuPanelStyle);
+            GUILayout.BeginArea(new Rect(32f, 26f, hudWidth - 28f, hudHeight - 18f));
+            GUILayout.Label("AEROFORGE  /  FLIGHT DECK", menuSubtitleStyle);
+            GUILayout.Label(mobile ? "ПОЛЁТ" : "ПОЛЁТНЫЕ ИСПЫТАНИЯ",
+                titleStyle, GUILayout.Height(mobile ? 30f : 36f));
+            GUILayout.Label("СКОРОСТЬ  " + craft.SpeedKmh.ToString("0") + " км/ч",
+                titleStyle, GUILayout.Height(mobile ? 34f : 42f));
+            GUILayout.Label("ГАЗ " + craft.ThrottlePercent + "%  •  ВЫСОТА " +
+                craft.Altitude.ToString("0") + " м", menuSubtitleStyle);
+            GUILayout.Label("ПОДЪЁМ " + craft.CurrentLiftForce.ToString("0") +
+                " Н  /  ВЕС " + craft.CurrentWeightNewtons.ToString("0") + " Н", hintStyle);
+
+            if (mobile)
+            {
+                GUILayout.Label(TestRangeMapBuilder.GetMapName(selectedTestMap) +
+                    "  •  КП " + checkpointProgress + "/" + checkpointCount, hintStyle);
+                GUILayout.BeginHorizontal();
+                if (GUILayout.Button("КОНСТРУКТОР", menuExitButtonStyle, GUILayout.Height(34f)))
+                {
+                    craft.SetFlightEnabled(false);
+                    workshopCameraInitialized = false;
+                }
+                if (GUILayout.Button("РЕСПАВН", menuButtonStyle, GUILayout.Height(34f)))
+                    RespawnAircraft();
+                GUILayout.EndHorizontal();
+                GUILayout.EndArea();
+                return;
+            }
+
             GUILayout.Label("КРЫЛЬЯ: " + craft.CurrentWingLiftForce.ToString("0") +
                 " Н  •  РОТОРЫ: " + craft.CurrentRotorLiftForce.ToString("0") + " Н",
                 hintStyle);
@@ -1470,7 +1652,6 @@ namespace AeroForge
                 craft.CurrentEngineThrustForce.ToString("0") + " Н", hintStyle);
             GUILayout.Label("ТЯГА РОТОРОВ: " +
                 craft.CurrentRotorThrustForce.ToString("0") + " Н", hintStyle);
-            GUILayout.Label("ВЫСОТА  " + craft.Altitude.ToString("0.0") + " м", labelStyle);
             GUILayout.Label("МОДУЛЕЙ  " + builder.PartCount, hintStyle);
             AircraftLandingGear gear = builder.LandingGear;
             if (gear != null)
@@ -1565,7 +1746,8 @@ namespace AeroForge
             EnsureStyles();
             if (builder == null || builder.Controller == null)
             {
-                if (!IsAdminPanelOpen) DrawAdminItemQuickbar(false);
+                if (!IsAdminPanelOpen && !Application.isMobilePlatform)
+                    DrawAdminItemQuickbar(false);
                 DrawSessionMenuButton();
                 return;
             }
@@ -1575,7 +1757,10 @@ namespace AeroForge
             if (flying)
             {
                 DrawFlightHud(craft);
-                if (!IsAdminPanelOpen) DrawAdminItemQuickbar(true);
+                if (Application.isMobilePlatform)
+                    DrawMobileFlightControls();
+                else if (!IsAdminPanelOpen)
+                    DrawAdminItemQuickbar(true);
                 DrawSessionMenuButton();
             }
             else

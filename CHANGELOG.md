@@ -1,5 +1,18 @@
 # AeroForge changelog
 
+## v0.6.31 — 2026-11-30 — WINTER EDITION + MOBILE
+
+- Added the Winter Airbase test map with a snow-covered flight range, frozen runway, runway lights, decorated pines, holiday gifts, string lights and festive hangars.
+- Added moving snowfall during Winter Airbase flights and a seasonal Winter Flight Fest main-menu entry.
+- Added two simultaneous touch joysticks on iPhone and Android: left stick controls pitch / roll; right stick controls yaw / throttle.
+- Added touch orbit, tap-to-select and pinch-to-zoom support to the aircraft workshop and free editor.
+- Added a compact mobile flight HUD, landscape orientation and a 60 FPS target on mobile devices.
+- Upgraded the project to Unity 2022.3.72f1 for iOS UIScene lifecycle support.
+- Added iOS Xcode-project export and a macOS GitHub Actions workflow for TestFlight preparation.
+- Added ARM64 Android APK build tooling and a GitHub Actions workflow for direct device installation.
+- Added mobile build instructions for TestFlight and Android APK testing.
+- Updated public lobby game-version metadata to 0.6.31.
+
 ## v0.6.30 — 2026-11-30
 
 - Extended the aerodrome collision ground to a 4.5 km footprint and the runway to 1.2 km, with runway markings and edge lights carried along the longer strip; high-speed rollouts no longer leave the world after the original short map boundary.
