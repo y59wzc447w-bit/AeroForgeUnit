@@ -358,17 +358,21 @@ namespace AeroForge
             Material blue = AeroForgeMaterials.Create(new Color(0.12f, 0.44f, 0.75f));
             Material light = AeroForgeMaterials.CreateEmissive(new Color(0.22f, 0.72f, 1f), 2f);
 
-            CreateGround(grass, 60f);
-            CreateBlock("Main Runway", new Vector3(0f, -0.43f, 35f),
-                new Vector3(12f, 0.08f, 150f), asphalt);
+            // The plane root is tripled horizontally with the rest of the map.
+            // A 1.2 km runway and 4.5 km ground footprint keep high-speed rollouts
+            // and missed takeoffs inside the collision world instead of dropping
+            // the aircraft through the edge of the procedural plane.
+            CreateGround(grass, 500f);
+            CreateBlock("Main Runway", new Vector3(0f, -0.43f, 160f),
+                new Vector3(14f, 0.08f, 400f), asphalt);
             CreateBlock("Taxiway", new Vector3(16f, -0.45f, 12f),
                 new Vector3(18f, 0.07f, 34f), concrete);
 
-            for (int i = 0; i < 21; i++)
+            for (int i = 0; i < 40; i++)
             {
-                float z = -32f + i * 6.4f;
+                float z = -32f + i * 10f;
                 CreateBlock("Runway Mark", new Vector3(0f, -0.375f, z),
-                    new Vector3(0.24f, 0.02f, 3f), white);
+                    new Vector3(0.24f, 0.02f, 4f), white);
                 CreateLight(new Vector3(-6.3f, -0.28f, z), light);
                 CreateLight(new Vector3(6.3f, -0.28f, z), light);
             }

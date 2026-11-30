@@ -1,5 +1,12 @@
 # AeroForge changelog
 
+## v0.6.30 — 2026-11-30
+
+- Extended the aerodrome collision ground to a 4.5 km footprint and the runway to 1.2 km, with runway markings and edge lights carried along the longer strip; high-speed rollouts no longer leave the world after the original short map boundary.
+- Fixed map-selection layout: added spacing between each map button and its description so the text no longer overlaps.
+- Reworked experimental-module inventory buttons with compact wrapping labels and flexible widths, removing horizontal overflow in the workshop library and in-flight quickbar.
+- Updated public lobby game-version metadata to 0.6.30.
+
 ## v0.6.29 — 2026-11-29
 
 - Fixed free-editor mouse input leaking through the left tools, top-right session controls, bottom-right module quickbar and Admin Abuse panel; camera orbit, pan and zoom now ignore UI regions.

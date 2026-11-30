@@ -50,6 +50,7 @@ namespace AeroForge
         private GUIStyle menuBodyStyle;
         private GUIStyle menuButtonStyle;
         private GUIStyle menuExitButtonStyle;
+        private GUIStyle adminItemButtonStyle;
         private GUIStyle menuFooterStyle;
 
         private Texture2D panelTexture;
@@ -610,15 +611,16 @@ namespace AeroForge
 
             GUILayout.BeginHorizontal();
             GUI.enabled = previousEnabled && canInstall && count > 0;
-            if (GUILayout.Button("НА САМОЛЁТ", buttonStyle, GUILayout.Width(102f),
-                GUILayout.Height(32f)))
+            if (GUILayout.Button("НА САМОЛЁТ", adminItemButtonStyle,
+                GUILayout.Width(90f), GUILayout.Height(38f)))
                 InstallAdminItem(item);
 
             GUI.enabled = previousEnabled && count > 0;
             string marker = placingAdminItem.HasValue && placingAdminItem.Value == item
                 ? "✓ " : "В МИР: ";
             if (GUILayout.Button(marker + AdminItemInventory.DisplayName(item) + " ×" + count,
-                buttonStyle, GUILayout.Height(32f)))
+                adminItemButtonStyle, GUILayout.MinWidth(0f), GUILayout.ExpandWidth(true),
+                GUILayout.Height(38f)))
                 BeginAdminItemPlacement(item);
             GUI.enabled = previousEnabled;
             GUILayout.EndHorizontal();
@@ -838,6 +840,13 @@ namespace AeroForge
                 hover = { background = secondaryHoverTexture, textColor = Color.white },
                 active = { background = secondaryHoverTexture, textColor = Color.white }
             };
+            adminItemButtonStyle = new GUIStyle(menuExitButtonStyle)
+            {
+                fontSize = 10,
+                wordWrap = true,
+                fixedHeight = 38,
+                padding = new RectOffset(3, 3, 2, 2)
+            };
             menuFooterStyle = new GUIStyle(GUI.skin.label)
             {
                 fontSize = 11,
@@ -898,9 +907,10 @@ namespace AeroForge
                 if (GUILayout.Button((selected ? "▶  " : "") + TestRangeMapBuilder.GetMapName(i),
                     selected ? menuButtonStyle : menuExitButtonStyle, GUILayout.Height(42f)))
                     selectedTestMap = i;
+                GUILayout.Space(8f);
                 GUILayout.Label(TestRangeMapBuilder.GetMapDescription(i), hintStyle,
-                    GUILayout.MinHeight(24f));
-                GUILayout.Space(4f);
+                    GUILayout.Height(32f));
+                GUILayout.Space(8f);
             }
 
             GUILayout.Space(10f);
