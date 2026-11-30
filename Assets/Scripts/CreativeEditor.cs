@@ -91,7 +91,7 @@ namespace AeroForge
             HandleTransformShortcuts();
         }
 
-                private void HandleMouseSelectionAndDrag()
+        private void HandleMouseSelectionAndDrag()
         {
             if (Application.isMobilePlatform)
             {
@@ -105,8 +105,8 @@ namespace AeroForge
                 for (int i = 0; i < Input.touchCount; i++)
                 {
                     Touch touch = Input.GetTouch(i);
-                    bool overPanel = IsScreenPointOverEditorUi(touch.position);
-                    if (touch.phase == TouchPhase.Began && !overPanel)
+                    bool overTouchPanel = IsScreenPointOverEditorUi(touch.position);
+                    if (touch.phase == TouchPhase.Began && !overTouchPanel)
                     {
                         Ray touchRay = editorCamera.ScreenPointToRay(touch.position);
                         RaycastHit touchHit;
@@ -141,7 +141,7 @@ namespace AeroForge
                             draggingObject = false;
                             dragFingerId = -1;
                         }
-                        else if (touch.phase == TouchPhase.Moved && !overPanel)
+                        else if (touch.phase == TouchPhase.Moved && !overTouchPanel)
                         {
                             Ray touchRay = editorCamera.ScreenPointToRay(touch.position);
                             Plane plane = new Plane(Vector3.up,
@@ -208,7 +208,7 @@ namespace AeroForge
             if (Input.GetMouseButtonUp(0)) draggingObject = false;
         }
 
-                private void HandleCameraControls()
+        private void HandleCameraControls()
         {
             if (editorCamera == null) return;
 
@@ -266,7 +266,7 @@ namespace AeroForge
             }
         }
 
-                private bool IsPointerOverEditorUi()
+        private bool IsPointerOverEditorUi()
         {
             return IsScreenPointOverEditorUi(Input.mousePosition);
         }
