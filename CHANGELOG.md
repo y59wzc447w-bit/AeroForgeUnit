@@ -9,6 +9,8 @@
 - Changed aircraft impact damage to use estimated normal collision energy, and made detached modules inherit point velocity and off-centre impact impulse.
 - Increased PhysX solver iterations for more stable compound-body and landing-gear contacts.
 - Updated public lobby game-version metadata to 0.6.32.
+- Temporarily paused automatic iPhone/Xcode and Android APK workflows; their source code and guides remain in the repository.
+- Switched the Windows CI and project editor pin back to Unity 2022.3.20f1, the editor used by the last successful Windows release build, avoiding the Extended LTS license gate in 2022.3.72f1.
 
 ## v0.6.31 — 2026-11-30 — WINTER EDITION + MOBILE
 
