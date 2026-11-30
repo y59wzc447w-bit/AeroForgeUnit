@@ -14,9 +14,9 @@ namespace AeroForge
         {
             // Establish the Earth-gravity baseline before Admin Abuse captures its reset value.
             Physics.gravity = Vector3.down * StandardGravity;
-            Physics.defaultSolverIterations = Mathf.Max(12, Physics.defaultSolverIterations);
+            Physics.defaultSolverIterations = Mathf.Max(16, Physics.defaultSolverIterations);
             Physics.defaultSolverVelocityIterations =
-                Mathf.Max(4, Physics.defaultSolverVelocityIterations);
+                Mathf.Max(8, Physics.defaultSolverVelocityIterations);
         }
 
         /// <summary>Approximate ISA air density from sea level through the lower stratosphere.</summary>
@@ -38,6 +38,16 @@ namespace AeroForge
 
             return tropopauseDensity *
                 Mathf.Exp(-(altitude - tropopauseAltitude) / scaleHeight);
+        }
+
+        /// <summary>Approximate ISA speed of sound, used for transonic drag rise.</summary>
+        public static float GetSpeedOfSound(float altitudeMeters)
+        {
+            float altitude = Mathf.Clamp(altitudeMeters, 0f, 32000f);
+            float temperature = altitude <= 11000f
+                ? 288.15f - 0.0065f * altitude
+                : 216.65f;
+            return Mathf.Sqrt(1.4f * 287.05f * temperature);
         }
     }
 
@@ -118,27 +128,56 @@ namespace AeroForge
             if (colliders == null || colliders.Length == 0)
                 colliders = GetComponentsInChildren<Collider>();
 
-            Bounds bounds = new Bounds(transform.position, Vector3.zero);
-            bool hasBounds = false;
+            direction.Normalize();
+            float totalArea = 0f;
             foreach (Collider item in colliders)
             {
                 if (item == null || !item.enabled || item.isTrigger) continue;
-                if (!hasBounds)
+
+                SphereCollider sphere = item as SphereCollider;
+                if (sphere != null)
                 {
-                    bounds = item.bounds;
-                    hasBounds = true;
+                    Vector3 scale = sphere.transform.lossyScale;
+                    float radius = sphere.radius * Mathf.Max(
+                        Mathf.Abs(scale.x), Mathf.Max(Mathf.Abs(scale.y), Mathf.Abs(scale.z)));
+                    totalArea += Mathf.PI * radius * radius;
+                    continue;
                 }
-                else bounds.Encapsulate(item.bounds);
+
+                Vector3 localSize;
+                Transform colliderTransform = item.transform;
+                BoxCollider box = item as BoxCollider;
+                MeshCollider mesh = item as MeshCollider;
+                if (box != null)
+                    localSize = box.size;
+                else if (mesh != null && mesh.sharedMesh != null)
+                    localSize = mesh.sharedMesh.bounds.size;
+                else
+                {
+                    // Capsules, wheel colliders and custom collider types use a safe
+                    // world-bounds approximation when no oriented box is available.
+                    Vector3 size = item.bounds.size;
+                    totalArea += Mathf.Abs(direction.x) * size.y * size.z +
+                        Mathf.Abs(direction.y) * size.x * size.z +
+                        Mathf.Abs(direction.z) * size.x * size.y;
+                    continue;
+                }
+
+                Vector3 axisX = colliderTransform.TransformVector(
+                    Vector3.right * localSize.x);
+                Vector3 axisY = colliderTransform.TransformVector(
+                    Vector3.up * localSize.y);
+                Vector3 axisZ = colliderTransform.TransformVector(
+                    Vector3.forward * localSize.z);
+                totalArea += Mathf.Abs(Vector3.Dot(direction,
+                    Vector3.Cross(axisY, axisZ))) +
+                    Mathf.Abs(Vector3.Dot(direction,
+                    Vector3.Cross(axisZ, axisX))) +
+                    Mathf.Abs(Vector3.Dot(direction,
+                    Vector3.Cross(axisX, axisY)));
             }
 
-            if (!hasBounds) return 0f;
-
-            Vector3 size = bounds.size;
-            float area =
-                Mathf.Abs(direction.x) * size.y * size.z +
-                Mathf.Abs(direction.y) * size.x * size.z +
-                Mathf.Abs(direction.z) * size.x * size.y;
-            return Mathf.Clamp(area * 0.65f, 0.01f, 40f);
+            return Mathf.Clamp(totalArea * 0.9f, 0.01f, 40f);
         }
     }
 }

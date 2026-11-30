@@ -58,7 +58,10 @@ namespace AeroForge
 
             Vector3 size = GetApproximateWorldSize();
             float volume = Mathf.Max(0.08f, size.x * size.y * size.z);
-            body.mass = Mathf.Clamp(volume * 1.4f, 0.25f, 90f);
+            CraftPart detachedModule = GetComponent<CraftPart>();
+            body.mass = detachedModule != null && detachedModule.IsDetached
+                ? Mathf.Clamp(detachedModule.PartMass, 0.12f, 35f)
+                : Mathf.Clamp(volume * 1.4f, 0.25f, 90f);
             body.drag = 0f;
             body.angularDrag = 0.08f;
             body.useGravity = true;
@@ -98,29 +101,50 @@ namespace AeroForge
             return transform.lossyScale;
         }
 
+        private static bool IsFinite(float value)
+        {
+            return !float.IsNaN(value) && !float.IsInfinity(value);
+        }
+
         private void OnCollisionEnter(Collision collision)
         {
-            if (!physicsActive || broken || body == null || body.isKinematic) return;
+            if (!physicsActive || broken || body == null || body.isKinematic ||
+                collision == null || collision.contactCount == 0)
+                return;
             if (Time.time - lastImpactTime < 0.12f) return;
 
-            float speed = collision.relativeVelocity.magnitude;
-            if (speed < 3.2f) return;
+            ContactPoint contact = collision.GetContact(0);
+            Rigidbody otherBody = collision.rigidbody;
+            Vector3 pointVelocity = body.GetPointVelocity(contact.point);
+            if (otherBody != null)
+                pointVelocity -= otherBody.GetPointVelocity(contact.point);
 
-            float impactDamage = Mathf.Pow(speed - 3.2f, 2f) * damageMultiplier
-                               + collision.impulse.magnitude * 0.025f;
+            float normalSpeed = Mathf.Abs(
+                Vector3.Dot(pointVelocity, contact.normal));
+            float normalImpulseMagnitude = Mathf.Abs(
+                Vector3.Dot(collision.impulse, contact.normal));
+            if (!IsFinite(normalSpeed) || !IsFinite(normalImpulseMagnitude) ||
+                normalSpeed < 3.2f)
+                return;
+
+            float effectiveMass = normalImpulseMagnitude / Mathf.Max(0.1f, normalSpeed);
+            effectiveMass = Mathf.Clamp(effectiveMass, 0.1f,
+                Mathf.Max(0.1f, body.mass));
+            float impactEnergy = 0.5f * effectiveMass * normalSpeed * normalSpeed;
+            float impactDamage = Mathf.Max(0f, impactEnergy - 18f) *
+                damageMultiplier * 0.06f;
             if (impactDamage < 5f) return;
 
+            Vector3 normalImpulse = Vector3.Dot(
+                collision.impulse, contact.normal) * contact.normal;
             lastImpactTime = Time.time;
             integrity = Mathf.Max(0f, integrity - impactDamage);
-            ContactPoint contact = collision.contactCount > 0
-                ? collision.GetContact(0)
-                : default(ContactPoint);
 
-            if (collision.contactCount > 0 && softBody != null)
-                softBody.ApplyImpact(contact.point, collision.impulse, impactDamage);
+            if (softBody != null)
+                softBody.ApplyImpact(contact.point, normalImpulse, impactDamage);
 
             if (integrity <= 0f)
-                Fracture(contact.point, collision.impulse);
+                Fracture(contact.point, normalImpulse);
         }
 
         private void Fracture(Vector3 point, Vector3 impactImpulse)
@@ -131,7 +155,6 @@ namespace AeroForge
             Renderer sourceRenderer = GetComponent<Renderer>();
             Material debrisMaterial = sourceRenderer != null ? sourceRenderer.sharedMaterial : null;
             Vector3 size = GetApproximateWorldSize();
-            Vector3 inheritedVelocity = body != null ? body.velocity : Vector3.zero;
 
             for (int i = 0; i < debrisPieces; i++)
             {
@@ -149,15 +172,25 @@ namespace AeroForge
                 if (debrisMaterial != null) shardRenderer.sharedMaterial = debrisMaterial;
 
                 Rigidbody shardBody = shard.AddComponent<Rigidbody>();
-                shardBody.mass = Mathf.Clamp(body != null ? body.mass / debrisPieces : 0.2f, 0.05f, 8f);
+                shardBody.mass = Mathf.Clamp(
+                    body != null ? body.mass / Mathf.Max(1, debrisPieces) : 0.2f,
+                    0.05f, 8f);
                 shardBody.drag = 0f;
-                shardBody.velocity = inheritedVelocity;
+                shardBody.velocity = body != null
+                    ? body.GetPointVelocity(shard.transform.position)
+                    : Vector3.zero;
                 shard.AddComponent<AeroForgeAtmosphericDrag>().Configure(1.15f);
                 shardBody.collisionDetectionMode = CollisionDetectionMode.Continuous;
-                shardBody.AddExplosionForce(
-                    Mathf.Clamp(impactImpulse.magnitude * 0.85f, 5f, 45f),
-                    point, 3.5f, 0.8f, ForceMode.Impulse);
-                shardBody.AddTorque(Random.insideUnitSphere * 7f, ForceMode.Impulse);
+
+                // Share the collision impulse between fragments at the original hit
+                // point, so debris leaves with the parent body's velocity and spin.
+                if (impactImpulse.sqrMagnitude > 0.001f)
+                {
+                    shardBody.AddForceAtPosition(
+                        impactImpulse * (0.45f / Mathf.Max(1, debrisPieces)),
+                        point, ForceMode.Impulse);
+                }
+                shardBody.AddTorque(Random.insideUnitSphere * 2f, ForceMode.Impulse);
                 Destroy(shard, 22f);
             }
 

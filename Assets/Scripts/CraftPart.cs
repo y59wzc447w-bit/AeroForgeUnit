@@ -111,8 +111,8 @@ namespace AeroForge
             partBody.detectCollisions = true;
             partBody.interpolation = RigidbodyInterpolation.Interpolate;
             partBody.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
-            partBody.angularDrag = 0.8f;
-            partBody.maxAngularVelocity = 12f;
+            partBody.angularDrag = 0.12f;
+            partBody.maxAngularVelocity = 20f;
             partBody.WakeUp();
 
             if (owner != null)

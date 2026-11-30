@@ -20,13 +20,13 @@ namespace AeroForge
             public float StrutRadius;
         }
 
-        [SerializeField] private float noseSteeringAngle = 12f;
-        [SerializeField] private float highSpeedSteeringAngle = 0.15f;
-        [SerializeField] private float steeringFadeStartSpeed = 3f;
-        [SerializeField] private float steeringFadeEndSpeed = 14f;
-        [SerializeField] private float groundYawDamping = 2.8f;
-        [SerializeField] private float groundSideSlipDamping = 0.65f;
-        [SerializeField] private float brakeTorque = 650f;
+        [SerializeField] private float noseSteeringAngle = 16f;
+        [SerializeField] private float highSpeedSteeringAngle = 1.2f;
+        [SerializeField] private float steeringFadeStartSpeed = 4f;
+        [SerializeField] private float steeringFadeEndSpeed = 28f;
+        [SerializeField] private float groundYawDamping = 0.65f;
+        [SerializeField] private float groundSideSlipDamping = 0.18f;
+        [SerializeField] private float brakeTorque = 900f;
 
         private Rigidbody body;
         private WheelUnit[] wheels;
@@ -116,11 +116,11 @@ namespace AeroForge
             wheel.suspensionDistance = 0.16f;
             wheel.mass = 2f;
             wheel.wheelDampingRate = 1.8f;
-            wheel.forceAppPointDistance = 0f;
+            wheel.forceAppPointDistance = 0.05f;
             wheel.suspensionSpring = new JointSpring
             {
-                spring = 6500f,
-                damper = 720f,
+                spring = 5200f,
+                damper = 420f,
                 targetPosition = 0.55f
             };
 
@@ -129,7 +129,7 @@ namespace AeroForge
             forward.extremumValue = 1f;
             forward.asymptoteSlip = 0.78f;
             forward.asymptoteValue = 0.78f;
-            forward.stiffness = 1.25f;
+            forward.stiffness = 1.05f;
             wheel.forwardFriction = forward;
 
             WheelFrictionCurve sideways = wheel.sidewaysFriction;
@@ -137,7 +137,7 @@ namespace AeroForge
             sideways.extremumValue = 1f;
             sideways.asymptoteSlip = 0.52f;
             sideways.asymptoteValue = 0.78f;
-            sideways.stiffness = 1.45f;
+            sideways.stiffness = 1.05f;
             wheel.sidewaysFriction = sideways;
 
             GameObject visualObject = new GameObject(wheelName + " Visual");
@@ -245,7 +245,7 @@ namespace AeroForge
                 {
                     float highSpeedBlend = Mathf.InverseLerp(
                         steeringFadeStartSpeed, steeringFadeEndSpeed, speed);
-                    float contactBlend = groundedWheels >= 2 ? 1f : 0.65f;
+                    float contactBlend = groundedWheels >= 2 ? 1f : 0.45f;
                     float yawDamping = groundYawDamping *
                         Mathf.Lerp(0.7f, 1.4f, highSpeedBlend) * contactBlend;
                     body.AddRelativeTorque(

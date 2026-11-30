@@ -12,13 +12,13 @@ namespace AeroForge
     public sealed class SoftBodyDeformer : MonoBehaviour
     {
         [Header("Soft-body response")]
-        [SerializeField] private float shapeStiffness = 34f;
-        [SerializeField] private float edgeStiffness = 22f;
-        [SerializeField] private float damping = 8f;
-        [SerializeField] private float maxLocalDisplacement = 0.32f;
-        [SerializeField] private float impactImpulseScale = 0.42f;
-        [SerializeField] private float permanentDentPerDamage = 0.0012f;
-        [SerializeField] private float colliderRefreshInterval = 0.08f;
+        [SerializeField] private float shapeStiffness = 40f;
+        [SerializeField] private float edgeStiffness = 24f;
+        [SerializeField] private float damping = 10f;
+        [SerializeField] private float maxLocalDisplacement = 0.25f;
+        [SerializeField] private float impactImpulseScale = 0.36f;
+        [SerializeField] private float permanentDentPerDamage = 0.0014f;
+        [SerializeField] private float colliderRefreshInterval = 0.06f;
 
         private struct Spring
         {

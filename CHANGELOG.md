@@ -1,5 +1,15 @@
 # AeroForge changelog
 
+## v0.6.32 — 2026-11-30 — PHYSICS OVERHAUL
+
+- Rebuilt fixed-wing aerodynamics around local airflow at each wing and tail module, with angle of attack, lift-curve stall transition, post-stall lift loss, induced drag and profile drag.
+- Added a transonic drag rise, airspeed-dependent rotational damping and force-at-position control moments from elevator, aileron and rudder inputs.
+- Reworked quadcopter steering around differential rotor thrust at each motor, including pitch / roll mixing, yaw mixing and a gentle self-levelling assist.
+- Rebalanced the landing gear suspension, tyre friction, nose-wheel steering fade and braking response.
+- Changed aircraft impact damage to use estimated normal collision energy, and made detached modules inherit point velocity and off-centre impact impulse.
+- Increased PhysX solver iterations for more stable compound-body and landing-gear contacts.
+- Updated public lobby game-version metadata to 0.6.32.
+
 ## v0.6.31 — 2026-11-30 — WINTER EDITION + MOBILE
 
 - Added the Winter Airbase test map with a snow-covered flight range, frozen runway, runway lights, decorated pines, holiday gifts, string lights and festive hangars.
