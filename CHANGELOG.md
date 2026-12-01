@@ -1,5 +1,13 @@
 # AeroForge changelog
 
+## v0.6.33 — 2026-12-01 — FLIGHT CONTROL & THRUST FIX
+
+- Raised the standard engine acceleration ceiling so the stock twin-engine trainer can use nearly all of its rated thrust during take-off.
+- Increased fixed-wing aileron and elevator authority so roll and rotation commands produce a clearer aerodynamic response.
+- Added a modest coordinated-rudder mix to bank commands and increased vertical-tail rudder effectiveness for more reliable turns in flight.
+- Improved high-speed nose-wheel steering and reduced excessive ground yaw damping for better runway control.
+- Windows PC build only; iPhone and Android build workflows remain paused.
+
 ## v0.6.32 — 2026-11-30 — PHYSICS OVERHAUL
 
 - Rebuilt fixed-wing aerodynamics around local airflow at each wing and tail module, with angle of attack, lift-curve stall transition, post-stall lift loss, induced drag and profile drag.
