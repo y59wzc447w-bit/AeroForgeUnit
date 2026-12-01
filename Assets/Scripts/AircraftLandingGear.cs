@@ -21,10 +21,10 @@ namespace AeroForge
         }
 
         [SerializeField] private float noseSteeringAngle = 16f;
-        [SerializeField] private float highSpeedSteeringAngle = 1.2f;
+        [SerializeField] private float highSpeedSteeringAngle = 3.0f;
         [SerializeField] private float steeringFadeStartSpeed = 4f;
         [SerializeField] private float steeringFadeEndSpeed = 28f;
-        [SerializeField] private float groundYawDamping = 0.65f;
+        [SerializeField] private float groundYawDamping = 0.40f;
         [SerializeField] private float groundSideSlipDamping = 0.18f;
         [SerializeField] private float brakeTorque = 900f;
 
