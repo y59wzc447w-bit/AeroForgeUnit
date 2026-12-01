@@ -30,7 +30,7 @@ namespace AeroForge
         private const float MaximumSafeSpeed = 350f;
         private const float MaximumSafeAngularSpeed = 20f;
         private const float MaximumWingLiftPerSideG = 3f;
-        private const float StandardEngineAccelerationLimit = 12f;
+        private const float StandardEngineAccelerationLimit = 24f;
         private const float SuperEngineAccelerationLimit = 26f;
         private const float HyperEngineAccelerationLimit = 45f;
         private const float StandardRotorAccelerationLimit = 18f;
@@ -597,8 +597,8 @@ namespace AeroForge
             float sideslip = Mathf.Atan2(localAirVelocity.x,
                 Mathf.Max(0.5f, localAirVelocity.z));
             float sideForceCoefficient = Mathf.Clamp(
-                wingLiftSlopePerRadian * sideslip + yawControl * 0.58f,
-                -1.3f, 1.3f);
+                wingLiftSlopePerRadian * sideslip + yawControl * 1.15f,
+                -1.5f, 1.5f);
             float dynamicPressure = Mathf.Min(
                 0.5f * airDensity * surfaceSpeed * surfaceSpeed, 75000f);
             float sideForceMagnitude = Mathf.Min(12000f,
@@ -644,6 +644,8 @@ namespace AeroForge
             float pitchControl = onLandingGear && aircraftSpeed < 8f ? 0f : pitchInput;
             float rollControl = onLandingGear ? 0f : rollInput;
             float yawControl = onLandingGear ? 0f : yawInput;
+            // Blend a little rudder into bank commands for coordinated fixed-wing turns.
+            float rudderControl = Mathf.Clamp(yawControl + rollControl * 0.30f, -1f, 1f);
 
             bool hasRotor = false;
             float requestedEngineThrust = 0f;
@@ -751,7 +753,7 @@ namespace AeroForge
                         if (part.Kind == PartKind.Tail &&
                             !IsHorizontalLiftingSurface(part))
                         {
-                            ApplyVerticalTailStability(part, airDensity, yawControl);
+                            ApplyVerticalTailStability(part, airDensity, rudderControl);
                             break;
                         }
 
@@ -799,9 +801,9 @@ namespace AeroForge
                         Vector3 localPosition = transform.InverseTransformPoint(
                             part.transform.position);
                         float pitchEffectiveness = part.Kind == PartKind.Tail
-                            ? 0.36f : 0.035f;
+                            ? 0.52f : 0.035f;
                         float rollEffectiveness = part.Kind == PartKind.Tail
-                            ? 0.015f : 0.045f;
+                            ? 0.015f : 0.18f;
                         float controlLift = pitchControl * pitchEffectiveness -
                             rollControl * Mathf.Sign(localPosition.x) * rollEffectiveness;
                         liftCoefficient += controlLift;
