@@ -11,9 +11,9 @@ namespace AeroForge
         [SerializeField] private float rotorRateResponse = 5f;
         [SerializeField, Range(0f, 1f)] private float throttle = 1f;
         [SerializeField] private float throttleChangeRate = 0.45f;
-        [SerializeField] private float engineThrustScale = 0.48f;
+        [SerializeField] private float engineThrustScale = 0.75f;
         [SerializeField] private float rotorThrustScale = 1.8f;
-        [SerializeField] private float liftScale = 0.30f;
+        [SerializeField] private float liftScale = 0.42f;
         [SerializeField] private float gliderLaunchSpeed = 22f;
 
         [Header("Aerodynamics")]
@@ -30,7 +30,7 @@ namespace AeroForge
         private const float MaximumSafeSpeed = 350f;
         private const float MaximumSafeAngularSpeed = 20f;
         private const float MaximumWingLiftPerSideG = 3f;
-        private const float StandardEngineAccelerationLimit = 24f;
+        private const float StandardEngineAccelerationLimit = 32f;
         private const float SuperEngineAccelerationLimit = 26f;
         private const float HyperEngineAccelerationLimit = 45f;
         private const float StandardRotorAccelerationLimit = 18f;
@@ -611,6 +611,39 @@ namespace AeroForge
                     part.transform.position, ForceMode.Force);
         }
 
+
+        /// <summary>
+        /// Rate-command flight controls provide a dependable response even on simple
+        /// wing meshes whose visual ailerons/elevator are not individually animated.
+        /// Control authority fades with airspeed and dynamic pressure, so the aircraft
+        /// remains controllable in flight without behaving like a powered toy at rest.
+        /// </summary>
+        private void ApplyFixedWingControlMoments(float pitch, float roll, float yaw,
+            float airspeed, float dynamicPressure, Vector3 localAngularVelocity)
+        {
+            float speedAuthority = Mathf.SmoothStep(0f, 1f,
+                Mathf.InverseLerp(5f, 20f, airspeed));
+            float pressureAuthority = Mathf.Clamp(dynamicPressure / 300f, 0.20f, 1f);
+            float authority = speedAuthority * pressureAuthority;
+            if (authority <= 0.001f) return;
+
+            // Local +X pitches the nose down, +Y yaws right and +Z raises the
+            // right wing. Reverse roll so D banks right and A banks left.
+            Vector3 desiredRates = new Vector3(
+                pitch * 0.72f,
+                yaw * 0.62f,
+                -roll * 1.20f) * authority;
+
+            Vector3 rateError = desiredRates - localAngularVelocity;
+            Vector3 angularAcceleration = new Vector3(
+                rateError.x * 3.4f,
+                rateError.y * 2.8f,
+                rateError.z * 4.2f);
+            angularAcceleration = Vector3.ClampMagnitude(angularAcceleration, 8f);
+            if (IsFinite(angularAcceleration))
+                body.AddRelativeTorque(angularAcceleration, ForceMode.Acceleration);
+        }
+
         private void FixedUpdate()
         {
             if (!flightEnabled) return;
@@ -909,6 +942,9 @@ namespace AeroForge
                 if (dampingScale > 0.001f)
                     body.AddRelativeTorque(-localAngularVelocity * dampingScale,
                         ForceMode.Force);
+
+                ApplyFixedWingControlMoments(pitchControl, rollControl, yawControl,
+                    aircraftSpeed, dynamicPressure, localAngularVelocity);
             }
         }
     }

@@ -1,5 +1,13 @@
 # AeroForge changelog
 
+## v0.6.34 — 2026-12-01 — TAKE-OFF & TURNING CONTROL
+
+- Increased standard engine thrust output and take-off lift margin for the stock trainer.
+- Added airspeed- and dynamic-pressure-dependent fixed-wing pitch, roll and yaw rate control so A/D and Q/E commands produce a clear aircraft response.
+- Improved nose-wheel steering authority and added a bounded ground-yaw steering moment while the landing gear is in contact with the runway.
+- Kept rotorcraft differential-thrust control separate from fixed-wing flight controls.
+- Windows PC build only; iPhone and Android builds remain paused.
+
 ## v0.6.33 — 2026-12-01 — FLIGHT CONTROL & THRUST FIX
 
 - Raised the standard engine acceleration ceiling so the stock twin-engine trainer can use nearly all of its rated thrust during take-off.
