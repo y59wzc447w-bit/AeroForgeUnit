@@ -1670,14 +1670,24 @@ namespace AeroForge
                 craft.SetFlightEnabled(false);
                 workshopCameraInitialized = false;
             }
-            if (GUILayout.Button("РЕСПАВН САМОЛЁТА", menuButtonStyle,
-                GUILayout.Height(36f)))
-                RespawnAircraft();
             GUILayout.EndArea();
 
             GUI.Label(new Rect(18f, Screen.height - 30f, 760f, 22f),
                 "W / S  ТАНГАЖ    •    A / D  КРЕН    •    Q / E  РЫСКАНИЕ    •    SHIFT / CTRL  ТЯГА",
                 hintStyle);
+        }
+
+        private void DrawFlightResetButton()
+        {
+            float width = Mathf.Min(196f, Screen.width - 36f);
+            const float height = 42f;
+            Rect buttonRect = new Rect(
+                (Screen.width - width) * 0.5f,
+                Mathf.Max(8f, Screen.height - 82f),
+                width, height);
+
+            if (GUI.Button(buttonRect, "RESET AIRCRAFT", menuButtonStyle))
+                RespawnAircraft();
         }
 
         private void DrawAdminItemQuickbar(bool flying)
@@ -1762,6 +1772,8 @@ namespace AeroForge
                 else if (!IsAdminPanelOpen)
                     DrawAdminItemQuickbar(true);
                 DrawSessionMenuButton();
+                if (!Application.isMobilePlatform)
+                    DrawFlightResetButton();
             }
             else
             {

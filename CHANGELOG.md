@@ -1,5 +1,12 @@
 # AeroForge changelog
 
+## v0.6.36 — 2026-12-02 — ALWAYS-VISIBLE AIRCRAFT RESET
+
+- Added a persistent desktop **RESET AIRCRAFT** button at the bottom centre of the flight screen so it remains accessible even when the telemetry panel is taller than its visible area.
+- The button uses the existing aircraft respawn routine to rebuild the aircraft at the runway start, clear detached wreckage and reset the test route.
+- Kept the mobile respawn control in the flight HUD.
+- Windows PC build only; iPhone and Android builds remain paused.
+
 ## v0.6.35 — 2026-12-02 — FIX FLIGHT CONTROL INTERLOCK
 
 - Removed the all-or-nothing grounded-wheel lock that disabled aircraft roll and rudder controls while any landing-gear wheel still touched the runway.
