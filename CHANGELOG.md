@@ -1,5 +1,15 @@
 # AeroForge changelog
 
+## v0.6.37 — 2026-12-02 — FLIGHT PHYSICS & FRACTURE PASS
+
+- Reduced standard-engine acceleration to a propeller-aircraft range and raised upgrade-engine limits progressively; aligned the stock Trainer thrust line close to its centre of mass to remove the strong built-in nose-up moment.
+- Replaced independent per-wing 3-g caps with one shared 2.4-g aircraft lift budget, reduced post-stall lift and softened pitch/roll/yaw rate commands to prevent the trainer snapping into a vertical climb and then dropping out of the stall.
+- Collision damage now resolves the nearest actual deforming collider surface, can identify a module when the fuselage capsule receives the initial contact, and applies damage from normal impact energy.
+- Detached modules and fracture shards now inherit the already collision-adjusted point velocity instead of receiving the same collision impulse a second time.
+- Welded duplicated mesh-seam vertices in the soft-body solver so local dents do not split apart along hard mesh edges.
+- Kept the always-visible desktop **RESET AIRCRAFT** button from v0.6.36.
+- Windows PC build only; iPhone and Android builds remain paused.
+
 ## v0.6.36 — 2026-12-02 — ALWAYS-VISIBLE AIRCRAFT RESET
 
 - Added a persistent desktop **RESET AIRCRAFT** button at the bottom centre of the flight screen so it remains accessible even when the telemetry panel is taller than its visible area.

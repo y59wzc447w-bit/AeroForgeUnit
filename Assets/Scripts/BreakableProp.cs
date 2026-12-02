@@ -144,10 +144,10 @@ namespace AeroForge
                 softBody.ApplyImpact(contact.point, normalImpulse, impactDamage);
 
             if (integrity <= 0f)
-                Fracture(contact.point, normalImpulse);
+                Fracture(contact.point);
         }
 
-        private void Fracture(Vector3 point, Vector3 impactImpulse)
+        private void Fracture(Vector3 point)
         {
             if (broken) return;
             broken = true;
@@ -160,8 +160,10 @@ namespace AeroForge
             {
                 GameObject shard = GameObject.CreatePrimitive(PrimitiveType.Cube);
                 shard.name = "Debris";
-                shard.transform.position = transform.position
-                    + Random.insideUnitSphere * Mathf.Max(0.12f, size.magnitude * 0.16f);
+                Vector3 scatter = Random.insideUnitSphere *
+                    Mathf.Max(0.08f, size.magnitude * 0.10f);
+                shard.transform.position = Vector3.Lerp(transform.position, point,
+                    Random.Range(0.15f, 0.70f)) + scatter;
                 shard.transform.rotation = Random.rotation;
                 shard.transform.localScale = new Vector3(
                     Mathf.Clamp(size.x * Random.Range(0.18f, 0.42f), 0.08f, 1.5f),
@@ -176,21 +178,15 @@ namespace AeroForge
                     body != null ? body.mass / Mathf.Max(1, debrisPieces) : 0.2f,
                     0.05f, 8f);
                 shardBody.drag = 0f;
+                // The parent's point velocity already includes the collision impulse.
+                // Replaying it here made the fragments receive the crash twice.
                 shardBody.velocity = body != null
                     ? body.GetPointVelocity(shard.transform.position)
                     : Vector3.zero;
                 shard.AddComponent<AeroForgeAtmosphericDrag>().Configure(1.15f);
                 shardBody.collisionDetectionMode = CollisionDetectionMode.Continuous;
-
-                // Share the collision impulse between fragments at the original hit
-                // point, so debris leaves with the parent body's velocity and spin.
-                if (impactImpulse.sqrMagnitude > 0.001f)
-                {
-                    shardBody.AddForceAtPosition(
-                        impactImpulse * (0.45f / Mathf.Max(1, debrisPieces)),
-                        point, ForceMode.Impulse);
-                }
-                shardBody.AddTorque(Random.insideUnitSphere * 2f, ForceMode.Impulse);
+                shardBody.AddForce(Random.onUnitSphere * 0.45f, ForceMode.Impulse);
+                shardBody.AddTorque(Random.insideUnitSphere * 0.6f, ForceMode.Impulse);
                 Destroy(shard, 22f);
             }
 

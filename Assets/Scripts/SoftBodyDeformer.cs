@@ -35,6 +35,7 @@ namespace AeroForge
         private Vector3[] velocities;
         private Vector3[] accelerations;
         private Spring[] springs;
+        private int[][] coincidentVertexGroups = new int[0][];
         private bool simulating;
         private bool initialized;
         private float nextColliderRefresh;
@@ -200,7 +201,9 @@ namespace AeroForge
                 AddSpring(result, uniqueEdges, triangles[i + 2], triangles[i]);
             }
 
-            // Preserve hard shading seams while tying coincident vertex positions together.
+            // Primitive meshes duplicate vertices at hard-normal/UV seams. Zero-length
+            // springs cannot constrain those duplicates, so explicitly weld their simulated
+            // positions and velocities after every solver step.
             Dictionary<Vector3Int, List<int>> coincident = new Dictionary<Vector3Int, List<int>>();
             for (int i = 0; i < restVertices.Length; i++)
             {
@@ -216,11 +219,16 @@ namespace AeroForge
                     group = new List<int>();
                     coincident.Add(key, group);
                 }
-
-                for (int j = 0; j < group.Count; j++)
-                    AddSpring(result, uniqueEdges, group[j], i);
                 group.Add(i);
             }
+
+            List<int[]> seamGroups = new List<int[]>();
+            foreach (KeyValuePair<Vector3Int, List<int>> entry in coincident)
+            {
+                if (entry.Value.Count > 1)
+                    seamGroups.Add(entry.Value.ToArray());
+            }
+            coincidentVertexGroups = seamGroups.ToArray();
 
             springs = result.ToArray();
         }
@@ -235,11 +243,14 @@ namespace AeroForge
             ulong key = ((ulong)(uint)min << 32) | (uint)max;
             if (!uniqueEdges.Add(key)) return;
 
+            float restLength = Vector3.Distance(restVertices[a], restVertices[b]);
+            if (restLength <= 0.00001f) return;
+
             result.Add(new Spring
             {
                 A = a,
                 B = b,
-                RestLength = Vector3.Distance(restVertices[a], restVertices[b])
+                RestLength = restLength
             });
         }
 
@@ -356,6 +367,28 @@ namespace AeroForge
                 {
                     vertices[i] = restVertices[i];
                     velocities[i] = Vector3.zero;
+                }
+            }
+
+            // Keep duplicate face-seam vertices together so local dents do not create cracks.
+            for (int groupIndex = 0; groupIndex < coincidentVertexGroups.Length; groupIndex++)
+            {
+                int[] group = coincidentVertexGroups[groupIndex];
+                Vector3 averagePosition = Vector3.zero;
+                Vector3 averageVelocity = Vector3.zero;
+                for (int i = 0; i < group.Length; i++)
+                {
+                    averagePosition += vertices[group[i]];
+                    averageVelocity += velocities[group[i]];
+                }
+
+                float inverseCount = 1f / group.Length;
+                averagePosition *= inverseCount;
+                averageVelocity *= inverseCount;
+                for (int i = 0; i < group.Length; i++)
+                {
+                    vertices[group[i]] = averagePosition;
+                    velocities[group[i]] = averageVelocity;
                 }
             }
 

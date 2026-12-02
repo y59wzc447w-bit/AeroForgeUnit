@@ -13,7 +13,7 @@ namespace AeroForge
         [SerializeField] private float throttleChangeRate = 0.45f;
         [SerializeField] private float engineThrustScale = 1.0f;
         [SerializeField] private float rotorThrustScale = 1.8f;
-        [SerializeField] private float liftScale = 0.58f;
+        [SerializeField] private float liftScale = 0.48f;
         [SerializeField] private float gliderLaunchSpeed = 22f;
 
         [Header("Aerodynamics")]
@@ -22,17 +22,17 @@ namespace AeroForge
         [SerializeField] private float wingZeroLiftCoefficient = 0.08f;
         [SerializeField] private float wingLiftSlopePerRadian = 5.2f;
         [SerializeField] private float wingStallAngle = 14f;
-        [SerializeField] private float wingPostStallCoefficient = 0.48f;
+        [SerializeField] private float wingPostStallCoefficient = 0.32f;
         [SerializeField] private float wingProfileDragCoefficient = 0.018f;
         [SerializeField] private float aerodynamicAngularDamping = 0.055f;
 
         private const float MaximumSafeCoordinate = 100000f;
         private const float MaximumSafeSpeed = 350f;
-        private const float MaximumSafeAngularSpeed = 20f;
-        private const float MaximumWingLiftPerSideG = 3f;
-        private const float StandardEngineAccelerationLimit = 42f;
-        private const float SuperEngineAccelerationLimit = 26f;
-        private const float HyperEngineAccelerationLimit = 45f;
+        private const float MaximumSafeAngularSpeed = 8f;
+        private const float MaximumAircraftWingLoadFactor = 2.4f;
+        private const float StandardEngineAccelerationLimit = 8.5f;
+        private const float SuperEngineAccelerationLimit = 12f;
+        private const float HyperEngineAccelerationLimit = 16f;
         private const float StandardRotorAccelerationLimit = 18f;
         private const float SuperRotorAccelerationLimit = 28f;
 
@@ -295,7 +295,7 @@ namespace AeroForge
         public void HandleStructuralJointBreak(CraftPart part)
         {
             if (part == null || part.IsDetached) return;
-            DetachDamagedPart(part, part.transform.position, Vector3.zero,
+            DetachDamagedPart(part, part.transform.position,
                 "structural-joint-break", 0f, 0f);
         }
 
@@ -315,24 +315,21 @@ namespace AeroForge
             float normalImpulseMagnitude = Mathf.Abs(
                 Vector3.Dot(collision.impulse, hit.normal));
             if (!IsFinite(normalImpactSpeed) || !IsFinite(normalImpulseMagnitude) ||
-                normalImpactSpeed < 3.5f)
+                normalImpactSpeed < 2.8f)
                 return;
 
-            // Estimate the effective collision mass from the measured normal impulse.
-            // Damage then follows impact energy rather than tangential runway speed.
+            // Damage follows normal impact energy; tangential runway speed is not
+            // treated as a crash load.
             float effectiveMass = normalImpulseMagnitude /
                 Mathf.Max(0.1f, normalImpactSpeed);
             effectiveMass = Mathf.Clamp(effectiveMass, 0.25f,
                 Mathf.Max(0.25f, body.mass));
             float impactEnergy = 0.5f * effectiveMass *
                 normalImpactSpeed * normalImpactSpeed;
-            float damage = Mathf.Max(0f, impactEnergy - 35f) * 0.045f;
-
+            float damage = Mathf.Max(0f, impactEnergy - 20f) * 0.05f;
             Vector3 normalImpactImpulse =
                 Vector3.Dot(collision.impulse, hit.normal) * hit.normal;
 
-            // Resolve the struck module from the exact collider instead of selecting
-            // a nearby engine/wing just because its transform is close to the contact.
             CraftPart struckPart = directPart;
             if (struckPart == null || struckPart.IsDetached)
             {
@@ -347,16 +344,28 @@ namespace AeroForge
                 }
             }
 
-            if (impactEnergy > 80f)
+            if (impactEnergy > 50f)
             {
-                SoftBodyDeformer nearestSoftBody =
-                    FindNearestSoftBody(directPart, hit.point);
-                if (nearestSoftBody != null)
-                    nearestSoftBody.ApplyImpact(hit.point, normalImpactImpulse,
+                SoftBodyDeformer impactedSurface = FindNearestSoftBody(struckPart, hit.point);
+                if (impactedSurface != null)
+                {
+                    impactedSurface.ApplyImpact(hit.point, normalImpactImpulse,
                         Mathf.Clamp(impactEnergy * 0.025f, 5f, 400f));
+
+                    // If the hull capsule receives the initial contact, use the nearest
+                    // deforming module surface to find the joint that actually took the hit.
+                    if (struckPart == null)
+                    {
+                        CraftPart surfacePart =
+                            impactedSurface.GetComponentInParent<CraftPart>();
+                        if (surfacePart != null && !surfacePart.IsDetached &&
+                            surfacePart.transform.IsChildOf(transform))
+                            struckPart = surfacePart;
+                    }
+                }
             }
 
-            if (struckPart == null || struckPart.IsDetached || damage < 8f)
+            if (struckPart == null || struckPart.IsDetached || damage < 6f)
                 return;
 
             float remaining = struckPart.ApplyDamage(damage);
@@ -370,8 +379,19 @@ namespace AeroForge
             }
 
             if (remaining <= 0f)
-                DetachDamagedPart(struckPart, hit.point, normalImpactImpulse,
+                DetachDamagedPart(struckPart, hit.point,
                     "impact", normalImpactSpeed, damage);
+        }
+
+        private static float GetSoftBodySurfaceDistanceSquared(
+            SoftBodyDeformer candidate, Vector3 hitPoint)
+        {
+            if (candidate == null) return float.MaxValue;
+            Collider surfaceCollider = candidate.GetComponent<Collider>();
+            Vector3 closestPoint = surfaceCollider != null && surfaceCollider.enabled
+                ? surfaceCollider.ClosestPoint(hitPoint)
+                : candidate.transform.position;
+            return (closestPoint - hitPoint).sqrMagnitude;
         }
 
         private SoftBodyDeformer FindNearestSoftBody(CraftPart directPart, Vector3 hitPoint)
@@ -381,11 +401,11 @@ namespace AeroForge
 
             if (directPart != null)
             {
-                SoftBodyDeformer[] local = directPart.GetComponentsInChildren<SoftBodyDeformer>();
+                SoftBodyDeformer[] local =
+                    directPart.GetComponentsInChildren<SoftBodyDeformer>();
                 foreach (SoftBodyDeformer candidate in local)
                 {
-                    if (candidate == null) continue;
-                    float distance = Vector3.Distance(candidate.transform.position, hitPoint);
+                    float distance = GetSoftBodySurfaceDistanceSquared(candidate, hitPoint);
                     if (distance < nearestDistance)
                     {
                         nearestDistance = distance;
@@ -395,11 +415,12 @@ namespace AeroForge
                 if (nearest != null) return nearest;
             }
 
-            SoftBodyDeformer[] hullSurfaces = GetComponentsInChildren<SoftBodyDeformer>();
-            foreach (SoftBodyDeformer candidate in hullSurfaces)
+            // Compare actual collider surfaces, not transform origins, so wingtip
+            // damage is not assigned to a distant mesh whose pivot sits nearer the hit.
+            SoftBodyDeformer[] surfaces = GetComponentsInChildren<SoftBodyDeformer>();
+            foreach (SoftBodyDeformer candidate in surfaces)
             {
-                if (candidate == null) continue;
-                float distance = Vector3.Distance(candidate.transform.position, hitPoint);
+                float distance = GetSoftBodySurfaceDistanceSquared(candidate, hitPoint);
                 if (distance < nearestDistance)
                 {
                     nearestDistance = distance;
@@ -407,27 +428,11 @@ namespace AeroForge
                 }
             }
 
-            foreach (CraftPart part in GetAttachedParts())
-            {
-                SoftBodyDeformer[] moduleSurfaces = part.GetComponentsInChildren<SoftBodyDeformer>();
-                foreach (SoftBodyDeformer candidate in moduleSurfaces)
-                {
-                    if (candidate == null) continue;
-                    float distance = Vector3.Distance(candidate.transform.position, hitPoint);
-                    if (distance < nearestDistance)
-                    {
-                        nearestDistance = distance;
-                        nearest = candidate;
-                    }
-                }
-            }
-
             return nearest;
         }
 
         private void DetachDamagedPart(CraftPart part, Vector3 hitPoint,
-            Vector3 impactImpulse, string reason, float normalImpactSpeed,
-            float appliedDamage)
+            string reason, float normalImpactSpeed, float appliedDamage)
         {
             if (part == null || part.IsDetached) return;
 
@@ -440,18 +445,26 @@ namespace AeroForge
                 " | normalImpact=" + normalImpactSpeed.ToString("0.0") + " m/s" +
                 " | damage=" + appliedDamage.ToString("0.0"));
 
+            // Collision response is already reflected in the aircraft velocity.
+            // Sample the module's centre velocity before removing it from the compound body.
+            Vector3 releaseVelocity = body.GetPointVelocity(part.transform.position);
+            Vector3 releaseAngularVelocity = body.angularVelocity;
+            Vector3 separationDirection = part.transform.position - hitPoint;
+            if (separationDirection.sqrMagnitude < 0.01f)
+                separationDirection = part.transform.position - body.worldCenterOfMass;
+
             Rigidbody detachedBody = part.DetachFromCraft();
             if (detachedBody == null) return;
 
             RecalculateMassProperties();
+            detachedBody.velocity = releaseVelocity;
+            detachedBody.angularVelocity = releaseAngularVelocity;
 
-            // Preserve the rigid-body point velocity at separation and transfer part
-            // of the impact impulse at the actual contact point to produce natural spin.
-            detachedBody.velocity = body.GetPointVelocity(hitPoint);
-            detachedBody.angularVelocity = body.angularVelocity;
-            if (IsFinite(impactImpulse) && impactImpulse.sqrMagnitude > 0.001f)
-                detachedBody.AddForceAtPosition(
-                    impactImpulse * 0.12f, hitPoint, ForceMode.Impulse);
+            // A small outward split impulse avoids immediate collider overlap without
+            // replaying the entire collision impulse a second time.
+            if (separationDirection.sqrMagnitude > 0.0001f)
+                detachedBody.AddForce(separationDirection.normalized *
+                    (part.PartMass * 0.35f), ForceMode.Impulse);
 
             BreakableProp breakable = part.GetComponent<BreakableProp>();
             if (breakable == null)
@@ -633,17 +646,19 @@ namespace AeroForge
 
             // Local +X pitches the nose down, +Y yaws right and +Z raises the
             // right wing. Reverse roll so D banks right and A banks left.
+            // Command moderate aircraft rotation rates instead of near-vertical
+            // pitch snaps. Aerodynamic lift and drag should determine the trajectory.
             Vector3 desiredRates = new Vector3(
-                pitch * 0.88f,
-                yaw * 0.78f,
-                -roll * 1.55f) * authority;
+                pitch * 0.32f,
+                yaw * 0.42f,
+                -roll * 0.75f) * authority;
 
             Vector3 rateError = desiredRates - localAngularVelocity;
             Vector3 angularAcceleration = new Vector3(
-                rateError.x * 4.0f,
-                rateError.y * 3.6f,
-                rateError.z * 5.0f);
-            angularAcceleration = Vector3.ClampMagnitude(angularAcceleration, 10f);
+                rateError.x * 2.4f,
+                rateError.y * 2.2f,
+                rateError.z * 2.8f);
+            angularAcceleration = Vector3.ClampMagnitude(angularAcceleration, 5f);
             if (IsFinite(angularAcceleration))
                 body.AddRelativeTorque(angularAcceleration, ForceMode.Acceleration);
         }
@@ -691,6 +706,7 @@ namespace AeroForge
             float requestedRotorThrust = 0f;
             float maximumEngineStrength = 0f;
             float maximumRotorStrength = 0f;
+            float totalLiftingArea = 0f;
 
             foreach (CraftPart part in parts)
             {
@@ -708,6 +724,13 @@ namespace AeroForge
                     requestedRotorThrust += Mathf.Max(0f,
                         part.Strength * rotorThrustScale * power);
                     maximumRotorStrength = Mathf.Max(maximumRotorStrength, part.Strength);
+                }
+
+                if ((part.Kind == PartKind.Wing ||
+                    (part.Kind == PartKind.Tail && IsHorizontalLiftingSurface(part))) &&
+                    part.SurfaceArea > 0.001f)
+                {
+                    totalLiftingArea += Mathf.Clamp(part.SurfaceArea, 0.01f, 20f);
                 }
             }
 
@@ -858,9 +881,15 @@ namespace AeroForge
                                 part.SurfaceArea, 0.01f, 20f) * liftScale;
                             float lift = surfaceDynamicPressure * effectiveArea *
                                 liftCoefficient;
-                            float perSurfaceLimit = Mathf.Max(50f,
-                                aircraftMass * Physics.gravity.magnitude *
-                                MaximumWingLiftPerSideG);
+                            // Share one aircraft-level load limit between every wing and
+                            // horizontal tail surface. Two wing halves must not each get an
+                            // independent 3-g allowance during a pull-up.
+                            float areaShare = totalLiftingArea > 0.001f
+                                ? Mathf.Clamp(part.SurfaceArea, 0.01f, 20f) / totalLiftingArea
+                                : 1f;
+                            float totalLiftLimit = aircraftMass *
+                                Physics.gravity.magnitude * MaximumAircraftWingLoadFactor;
+                            float perSurfaceLimit = Mathf.Max(1f, totalLiftLimit * areaShare);
                             lift = Mathf.Clamp(lift, -perSurfaceLimit, perSurfaceLimit);
 
                             Vector3 liftForce = liftDirection * lift;

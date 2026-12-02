@@ -268,8 +268,8 @@ namespace AeroForge
 
         private bool IsOutdatedTrainerComposition()
         {
-            // Migrate the exact v0.6.24 eight-part Trainer to the new stable wing / thrust-line
-            // geometry. Do not overwrite custom designs that merely have eight modules.
+            // Migrate only exact eight-module stock Trainer layouts. The v0.6.35 stock
+            // engines were below the aircraft CG, creating an avoidable nose-up moment.
             List<CraftPart> attached = GetAttachedPartsForWorkshop();
             if (attached.Count != 8) return false;
 
@@ -282,6 +282,10 @@ namespace AeroForge
             bool rightOldWing = false;
             bool leftOldEngine = false;
             bool rightOldEngine = false;
+            bool leftCurrentWing = false;
+            bool rightCurrentWing = false;
+            bool leftCurrentEngine = false;
+            bool rightCurrentEngine = false;
 
             foreach (CraftPart part in attached)
             {
@@ -300,6 +304,10 @@ namespace AeroForge
                                 leftOldWing = true;
                             if (Vector3.Distance(position, new Vector3(1.15f, 0f, -0.30f)) < 0.05f)
                                 rightOldWing = true;
+                            if (Vector3.Distance(position, new Vector3(-1.15f, 0f, -0.50f)) < 0.05f)
+                                leftCurrentWing = true;
+                            if (Vector3.Distance(position, new Vector3(1.15f, 0f, -0.50f)) < 0.05f)
+                                rightCurrentWing = true;
                         }
                         break;
 
@@ -312,25 +320,26 @@ namespace AeroForge
                                 leftOldEngine = true;
                             if (Vector3.Distance(position, new Vector3(1.35f, -0.30f, -0.5f)) < 0.05f)
                                 rightOldEngine = true;
+                            if (Vector3.Distance(position, new Vector3(-1.35f, -0.10f, -0.5f)) < 0.05f)
+                                leftCurrentEngine = true;
+                            if (Vector3.Distance(position, new Vector3(1.35f, -0.10f, -0.5f)) < 0.05f)
+                                rightCurrentEngine = true;
                         }
                         break;
 
-                    case PartKind.Tail:
-                        tailCount++;
-                        break;
-                    case PartKind.Battery:
-                        batteryCount++;
-                        break;
-                    case PartKind.Camera:
-                        cameraCount++;
-                        break;
+                    case PartKind.Tail: tailCount++; break;
+                    case PartKind.Battery: batteryCount++; break;
+                    case PartKind.Camera: cameraCount++; break;
                 }
             }
 
-            bool isStockTrainerInventory = wingCount == 2 && engineCount == 2 &&
+            bool stockInventory = wingCount == 2 && engineCount == 2 &&
                 tailCount == 2 && batteryCount == 1 && cameraCount == 1;
-            return isStockTrainerInventory && leftOldWing && rightOldWing &&
+            bool oldGeometry = leftOldWing && rightOldWing &&
                 leftOldEngine && rightOldEngine;
+            bool v0635Geometry = leftCurrentWing && rightCurrentWing &&
+                leftCurrentEngine && rightCurrentEngine;
+            return stockInventory && (oldGeometry || v0635Geometry);
         }
 
         private void CreateMaterials()
@@ -416,7 +425,7 @@ namespace AeroForge
             float z = -0.5f - engineRow * 0.85f;
             // Keep the stock pusher engines symmetric. Align the thrust line close to
             // the loaded aircraft CG to avoid a strong nose-up moment under full power.
-            CreatePart(PartKind.Engine, new Vector3(x, -0.10f, z),
+            CreatePart(PartKind.Engine, new Vector3(x, -0.04f, z),
                 new Vector3(0.5f, 0.48f, 0.8f), 380f, 0f, 2.3f);
             UpdateMass();
             return true;
