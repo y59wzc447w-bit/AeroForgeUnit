@@ -1,5 +1,13 @@
 # AeroForge changelog
 
+## v0.6.35 — 2026-12-02 — FIX FLIGHT CONTROL INTERLOCK
+
+- Removed the all-or-nothing grounded-wheel lock that disabled aircraft roll and rudder controls while any landing-gear wheel still touched the runway.
+- A/D now controls nose-wheel steering during taxi; Q/E remains rudder input. Flight controls blend in by airspeed during the take-off run.
+- Engine thrust is now aligned with the aircraft forward axis, independent of individual engine-module rotation.
+- Increased standard-engine output and wing lift margin for the stock trainer; strengthened pitch, roll, yaw and ground steering response.
+- Windows PC build only; iPhone and Android builds remain paused.
+
 ## v0.6.34 — 2026-12-01 — TAKE-OFF & TURNING CONTROL
 
 - Increased standard engine thrust output and take-off lift margin for the stock trainer.

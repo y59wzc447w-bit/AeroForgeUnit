@@ -20,8 +20,8 @@ namespace AeroForge
             public float StrutRadius;
         }
 
-        [SerializeField] private float noseSteeringAngle = 22f;
-        [SerializeField] private float highSpeedSteeringAngle = 6.5f;
+        [SerializeField] private float noseSteeringAngle = 28f;
+        [SerializeField] private float highSpeedSteeringAngle = 8f;
         [SerializeField] private float steeringFadeStartSpeed = 4f;
         [SerializeField] private float steeringFadeEndSpeed = 28f;
         [SerializeField] private float groundYawDamping = 0.28f;
@@ -256,7 +256,7 @@ namespace AeroForge
                     // at taxi speed. Add a bounded steering moment while a wheel is
                     // actually on the runway so Q/E produces an immediate heading change.
                     float steeringMoment = steeringInput *
-                        Mathf.Lerp(0.22f, 0.72f, highSpeedBlend) * contactBlend;
+                        Mathf.Lerp(0.45f, 1.10f, highSpeedBlend) * contactBlend;
                     body.AddRelativeTorque(Vector3.up * steeringMoment,
                         ForceMode.Acceleration);
 

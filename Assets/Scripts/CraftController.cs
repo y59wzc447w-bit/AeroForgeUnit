@@ -11,9 +11,9 @@ namespace AeroForge
         [SerializeField] private float rotorRateResponse = 5f;
         [SerializeField, Range(0f, 1f)] private float throttle = 1f;
         [SerializeField] private float throttleChangeRate = 0.45f;
-        [SerializeField] private float engineThrustScale = 0.75f;
+        [SerializeField] private float engineThrustScale = 1.0f;
         [SerializeField] private float rotorThrustScale = 1.8f;
-        [SerializeField] private float liftScale = 0.42f;
+        [SerializeField] private float liftScale = 0.58f;
         [SerializeField] private float gliderLaunchSpeed = 22f;
 
         [Header("Aerodynamics")]
@@ -30,7 +30,7 @@ namespace AeroForge
         private const float MaximumSafeSpeed = 350f;
         private const float MaximumSafeAngularSpeed = 20f;
         private const float MaximumWingLiftPerSideG = 3f;
-        private const float StandardEngineAccelerationLimit = 32f;
+        private const float StandardEngineAccelerationLimit = 42f;
         private const float SuperEngineAccelerationLimit = 26f;
         private const float HyperEngineAccelerationLimit = 45f;
         private const float StandardRotorAccelerationLimit = 18f;
@@ -220,8 +220,12 @@ namespace AeroForge
 
             AircraftLandingGear landingGear = GetComponent<AircraftLandingGear>();
             if (landingGear != null)
-                landingGear.SetControls(yawInput,
+            {
+                // A/D steers the aircraft on the runway; Q/E remains the rudder input.
+                float groundSteering = Mathf.Clamp(yawInput + rollInput, -1f, 1f);
+                landingGear.SetControls(groundSteering,
                     !Application.isMobilePlatform && Input.GetKey(KeyCode.Space));
+            }
         }
 
         private void ReadMobileFlightControls()
@@ -630,16 +634,16 @@ namespace AeroForge
             // Local +X pitches the nose down, +Y yaws right and +Z raises the
             // right wing. Reverse roll so D banks right and A banks left.
             Vector3 desiredRates = new Vector3(
-                pitch * 0.72f,
-                yaw * 0.62f,
-                -roll * 1.20f) * authority;
+                pitch * 0.88f,
+                yaw * 0.78f,
+                -roll * 1.55f) * authority;
 
             Vector3 rateError = desiredRates - localAngularVelocity;
             Vector3 angularAcceleration = new Vector3(
-                rateError.x * 3.4f,
-                rateError.y * 2.8f,
-                rateError.z * 4.2f);
-            angularAcceleration = Vector3.ClampMagnitude(angularAcceleration, 8f);
+                rateError.x * 4.0f,
+                rateError.y * 3.6f,
+                rateError.z * 5.0f);
+            angularAcceleration = Vector3.ClampMagnitude(angularAcceleration, 10f);
             if (IsFinite(angularAcceleration))
                 body.AddRelativeTorque(angularAcceleration, ForceMode.Acceleration);
         }
@@ -674,9 +678,11 @@ namespace AeroForge
             bool onLandingGear = landingGear != null && landingGear.IsGrounded;
             // Keep the nose-wheel / runway transition predictable. Elevator remains
             // available once the aircraft has enough airflow to rotate for take-off.
-            float pitchControl = onLandingGear && aircraftSpeed < 8f ? 0f : pitchInput;
-            float rollControl = onLandingGear ? 0f : rollInput;
-            float yawControl = onLandingGear ? 0f : yawInput;
+            // Do not disable flight controls simply because one WheelCollider still
+            // touches the runway. Wheel contact can persist through rotation and lift-off.
+            float pitchControl = aircraftSpeed >= 6f ? pitchInput : 0f;
+            float rollControl = aircraftSpeed >= 9f ? rollInput : 0f;
+            float yawControl = aircraftSpeed >= 7f ? yawInput : 0f;
             // Blend a little rudder into bank commands for coordinated fixed-wing turns.
             float rudderControl = Mathf.Clamp(yawControl + rollControl * 0.30f, -1f, 1f);
 
@@ -737,7 +743,9 @@ namespace AeroForge
                         // as forward airspeed approaches the useful propeller regime.
                         float propellerEfficiency = Mathf.Lerp(
                             1f, 0.72f, Mathf.InverseLerp(30f, 140f, aircraftSpeed));
-                        Vector3 engineForce = part.transform.forward *
+                        // Propulsion always follows the aircraft's nose axis. This avoids
+                        // accidentally cancelling thrust if a placed engine module is rotated.
+                        Vector3 engineForce = transform.forward *
                             (engineThrust * propellerEfficiency);
                         if (IsFinite(engineForce))
                         {
